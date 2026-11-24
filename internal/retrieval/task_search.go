@@ -15,6 +15,7 @@ const (
 	defaultTaskSearchMaxGraphOnly     = 6
 	defaultTaskSearchMaxTotalBytes    = 32 * 1024
 	defaultTaskSearchMaxItemBytes     = 12 * 1024
+	defaultTaskSearchMaxChunksPerFile = 1
 )
 
 const (
@@ -43,6 +44,7 @@ type TaskSearchOptions struct {
 	MaxGraphOnly        int
 	MaxTotalBytes       int
 	MaxItemBytes        int
+	MaxChunksPerFile    int
 }
 
 func DefaultTaskSearchOptions() TaskSearchOptions {
@@ -54,6 +56,7 @@ func DefaultTaskSearchOptions() TaskSearchOptions {
 		MaxGraphOnly:        defaultTaskSearchMaxGraphOnly,
 		MaxTotalBytes:       defaultTaskSearchMaxTotalBytes,
 		MaxItemBytes:        defaultTaskSearchMaxItemBytes,
+		MaxChunksPerFile:    defaultTaskSearchMaxChunksPerFile,
 	}
 }
 
@@ -117,7 +120,7 @@ func SearchTaskWithOptions(ctx context.Context, lexical LexicalLookup, graph Gra
 	if err != nil {
 		return nil, err
 	}
-	direct = normalizeDirect(direct, terms)
+	direct = codeOnly(normalizeDirect(direct, terms))
 	sortResults(direct)
 	if len(direct) == 0 {
 		return nil, nil
@@ -308,16 +311,22 @@ func selectBudgeted(candidates []SearchResult, reservedCount, requestedLimit int
 	ordered := append(reserved, normal...)
 	selected := make([]SearchResult, 0, options.MaxItems)
 	seen := map[string]struct{}{}
+	perFile := map[string]int{}
 	bytes := 0
 	for _, value := range ordered {
 		if len(selected) == options.MaxItems || len(value.Snippet) > options.MaxItemBytes || bytes+len(value.Snippet) > options.MaxTotalBytes {
+			continue
+		}
+		if perFile[value.Path] >= options.MaxChunksPerFile {
 			continue
 		}
 		key := resultKey(value)
 		if _, ok := seen[key]; ok {
 			continue
 		}
+
 		seen[key] = struct{}{}
+		perFile[value.Path]++
 		bytes += len(value.Snippet)
 		selected = append(selected, value)
 	}
@@ -473,6 +482,9 @@ func normalizeOptions(options *TaskSearchOptions) {
 	}
 	if options.MaxItemBytes <= 0 {
 		options.MaxItemBytes = defaults.MaxItemBytes
+	}
+	if options.MaxChunksPerFile <= 0 {
+		options.MaxChunksPerFile = defaults.MaxChunksPerFile
 	}
 }
 
