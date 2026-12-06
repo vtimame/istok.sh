@@ -21,6 +21,13 @@ type KnowledgeCatalogResult struct {
 	Error         *ToolError              `json:"error,omitempty"`
 }
 
+type KnowledgeSaveResult struct {
+	SchemaVersion string          `json:"schema_version"`
+	Knowledge     *knowledge.Item `json:"knowledge,omitempty"`
+	Superseded    *knowledge.Item `json:"superseded,omitempty"`
+	Error         *ToolError      `json:"error,omitempty"`
+}
+
 type KnowledgeSupersedeResult struct {
 	SchemaVersion string          `json:"schema_version"`
 	Superseded    *knowledge.Item `json:"superseded,omitempty"`
@@ -37,6 +44,17 @@ type knowledgeCreateInput struct {
 	Visibility  contextmodel.Visibility  `json:"visibility,omitempty" jsonschema:"Visibility: shared or local_only."`
 	Sensitivity contextmodel.Sensitivity `json:"sensitivity,omitempty" jsonschema:"Sensitivity: normal or private."`
 	Provenance  []knowledge.Provenance   `json:"provenance,omitempty" jsonschema:"Structured source references."`
+}
+
+type knowledgeSaveInput struct {
+	Title      string                 `json:"title" jsonschema:"Knowledge title; must not be blank."`
+	Summary    string                 `json:"summary" jsonschema:"Short catalog summary, at most 500 bytes."`
+	Body       string                 `json:"body,omitempty" jsonschema:"Full knowledge body in Markdown."`
+	Kind       knowledge.Kind         `json:"kind,omitempty" jsonschema:"architecture, domain, decision, runbook or note; a replacement keeps the old kind by default."`
+	Tags       []string               `json:"tags,omitempty" jsonschema:"Optional tags; a replacement keeps the old tags by default."`
+	Provenance []knowledge.Provenance `json:"provenance,omitempty" jsonschema:"Sources: type task, run, context, knowledge or repository with the id or file path. Required for new knowledge; a replacement adds the old item itself."`
+	Replaces   string                 `json:"replaces,omitempty" jsonschema:"knowledge_id of the current item this one replaces; omit for new knowledge."`
+	ReviewNote string                 `json:"review_note" jsonschema:"What you checked the content against (code, tests, the task); recorded as its review."`
 }
 
 type knowledgeUpdateInput struct {

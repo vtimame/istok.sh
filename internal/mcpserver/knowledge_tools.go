@@ -18,6 +18,26 @@ func addKnowledgeTools(server *mcp.Server, projects *project.Service, service *k
 	mcp.AddTool(server, tool("knowledge_distill", "Create draft knowledge from explicit provenance; review and promotion remain separate.", false, false, true), func(ctx context.Context, _ *mcp.CallToolRequest, in knowledgeCreateInput) (*mcp.CallToolResult, KnowledgeResult, error) {
 		return createKnowledge(ctx, projects, service, root, actor, in, true)
 	})
+	mcp.AddTool(server, tool("knowledge_save", "Save verified project knowledge as current in one call: new knowledge, or a replacement of a current item (replaces). Use it to record or correct architecture, decisions, runbooks and other reusable facts after checking them against the code.", false, false, false), func(ctx context.Context, _ *mcp.CallToolRequest, in knowledgeSaveInput) (*mcp.CallToolResult, KnowledgeSaveResult, error) {
+		current, err := projects.Current(ctx, root)
+		if err != nil {
+			return errorTool(err), KnowledgeSaveResult{SchemaVersion: knowledgeSchemaVersion, Error: toolError(err)}, nil
+		}
+
+		input := knowledge.CreateInput{ProjectID: current.ID, Kind: in.Kind, Title: in.Title, Summary: in.Summary, Body: in.Body, Tags: in.Tags, Provenance: in.Provenance}
+		if in.Replaces == "" {
+			input.Kind = defaultKnowledgeKind(in.Kind)
+			input.Visibility = defaultKnowledgeVisibility("")
+			input.Sensitivity = defaultKnowledgeSensitivity("")
+		}
+
+		saved, err := service.Save(ctx, knowledgeapp.SaveInput{CreateInput: input, Replaces: in.Replaces, ReviewNote: in.ReviewNote}, actor.context())
+		if err != nil {
+			return errorTool(err), KnowledgeSaveResult{SchemaVersion: knowledgeSchemaVersion, Error: toolError(err)}, nil
+		}
+
+		return nil, KnowledgeSaveResult{SchemaVersion: knowledgeSchemaVersion, Knowledge: &saved.Item, Superseded: saved.Superseded}, nil
+	})
 	mcp.AddTool(server, tool("knowledge_catalog", "List bounded knowledge metadata and snippets without full bodies.", true, false, true), func(ctx context.Context, _ *mcp.CallToolRequest, in knowledgeCatalogInput) (*mcp.CallToolResult, KnowledgeCatalogResult, error) {
 		current, err := projects.Current(ctx, root)
 		if err != nil {

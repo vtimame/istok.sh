@@ -4,6 +4,25 @@ All notable changes to Istok are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and Istok uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.2] - 2026-12-06
+
+### Added
+
+- The `knowledge_save` MCP tool is in the default `core` set. In one call it
+  saves checked knowledge as current: it creates the item with its sources,
+  records the review note the agent must give, promotes it and, with
+  `replaces`, supersedes the old item. A replacement inherits the old item's
+  visibility and sensitivity, and its kind and tags unless given. Before,
+  an agent on the default server could read knowledge but not fix an item it
+  found out of date.
+
+### Changed
+
+- The code context of a task claim skips documentation, manifests and build
+  files and keeps one chunk per file, so more of its slots go to distinct
+  source files. Explicit `search` still covers everything, and the budget is
+  unchanged.
+
 ## [0.6.1] - 2026-11-24
 
 ### Added
@@ -410,6 +429,7 @@ durable tasks, runs and evidence.
 - Signed releases for Linux and macOS (amd64 and arm64) and secure self-update
   with `istok update`.
 
+[0.6.2]: https://github.com/vtimame/istok.sh/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/vtimame/istok.sh/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/vtimame/istok.sh/compare/v0.5.7...v0.6.0
 [0.5.7]: https://github.com/vtimame/istok.sh/compare/v0.5.6...v0.5.7

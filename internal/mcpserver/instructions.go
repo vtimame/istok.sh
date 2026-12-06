@@ -19,6 +19,6 @@ Use it for substantial work: features, fixes, refactoring, migrations and invest
 
 If a lease cannot be resumed, call run_recover with a reason. On revision_conflict, read the task with task_show and retry.
 
-When the user asks to remember a rule for the project, save it with context_add; find and change saved rules with context_list and context_update. Find knowledge with knowledge_search and read only relevant items with knowledge_read. Locate code with search, then verify it in the source.
+When the user asks to remember a rule for the project, save it with context_add; find and change saved rules with context_list and context_update. Find knowledge with knowledge_search and read only relevant items with knowledge_read. When you learn or change something reusable (architecture, a decision, a runbook) or find a knowledge item out of date, check it against the code and save it with knowledge_save; pass replaces to correct an existing item. Locate code with search, then verify it in the source.
 
-This server lists the core tools. Knowledge writing, the code graph, dependencies and run internals need Istok started with --tools full.`
+This server lists the core tools. Drafts and step-by-step knowledge review, the code graph, dependencies and run internals need Istok started with --tools full.`

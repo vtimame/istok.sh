@@ -7,6 +7,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/vtimame/istok.sh/internal/knowledge"
 	"github.com/vtimame/istok.sh/internal/task"
 )
 
@@ -141,9 +142,70 @@ func TestMCPCoreToolsSaveProjectRules(t *testing.T) {
 	for _, value := range listed.Tools {
 		names[value.Name] = true
 	}
-	for _, name := range []string{"context_add", "context_list", "context_update"} {
+	for _, name := range []string{"context_add", "context_list", "context_update", "knowledge_save"} {
 		if !names[name] {
 			t.Fatalf("core tools lack %s", name)
 		}
+	}
+}
+
+// knowledge_save publishes verified knowledge in one call, and a replacement
+// supersedes the old item and keeps its visibility.
+func TestMCPKnowledgeSavePublishesAndReplaces(t *testing.T) {
+	database := filepath.Join(t.TempDir(), "knowledge.db")
+	root := t.TempDir()
+	_, session := newSessionWithTools(t, Worker, ToolsFull, root, database, "knowledge-agent", nil)
+	initProject(t, session, "knowledge")
+
+	for _, note := range []any{nil, "  "} {
+		arguments := map[string]any{
+			"title": "Band steering", "summary": "How band steering works.",
+			"provenance": []map[string]any{{"type": "repository", "id": "agent/src/steering.rs"}},
+		}
+		if note != nil {
+			arguments["review_note"] = note
+		}
+		if refused := callTool(t, session, "knowledge_save", arguments); !refused.IsError {
+			t.Fatalf("save with review_note %v = %+v, want an error", note, refused.StructuredContent)
+		}
+	}
+
+	var created KnowledgeResult
+	decodeStructured(t, callTool(t, session, "knowledge_create", map[string]any{
+		"title": "Band steering", "summary": "usteer steers clients.", "kind": "architecture", "visibility": "local_only",
+	}), &created)
+	draft := created.Knowledge
+	callTool(t, session, "knowledge_review", map[string]any{"knowledge_id": draft.ID, "expected_revision": draft.Revision, "note": "checked"})
+	var promoted KnowledgeResult
+	decodeStructured(t, callTool(t, session, "knowledge_promote", map[string]any{"knowledge_id": draft.ID, "expected_revision": draft.Revision + 1}), &promoted)
+	if promoted.Knowledge == nil || promoted.Knowledge.Status != knowledge.StatusCurrent {
+		t.Fatalf("promoted = %+v", promoted)
+	}
+
+	var saved KnowledgeSaveResult
+	decodeStructured(t, callTool(t, session, "knowledge_save", map[string]any{
+		"title": "Band steering", "summary": "zond-agent steers clients in Rust instead of usteer.",
+		"provenance":  []map[string]any{{"type": "repository", "id": "agent/src/steering.rs"}},
+		"replaces":    draft.ID,
+		"review_note": "Checked against agent/src/steering.rs and the handoff of task 70.",
+	}), &saved)
+	if saved.Error != nil || saved.Knowledge == nil || saved.Superseded == nil {
+		t.Fatalf("save = %+v", saved)
+	}
+
+	item := saved.Knowledge
+	if item.Status != knowledge.StatusCurrent || item.ReviewedAt == nil || item.Kind != knowledge.Kind("architecture") || item.Visibility != "local_only" {
+		t.Fatalf("replacement = %+v, want current, reviewed, architecture and local_only", item)
+	}
+	if saved.Superseded.Status != knowledge.StatusSuperseded || saved.Superseded.SupersededBy == nil || *saved.Superseded.SupersededBy != item.ID {
+		t.Fatalf("superseded = %+v", saved.Superseded)
+	}
+
+	namesOld := false
+	for _, source := range item.Provenance {
+		namesOld = namesOld || (source.Type == knowledge.ProvenanceKnowledge && source.ID == draft.ID)
+	}
+	if !namesOld {
+		t.Fatalf("provenance = %+v, want the replaced item", item.Provenance)
 	}
 }

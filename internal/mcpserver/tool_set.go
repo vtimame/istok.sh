@@ -19,8 +19,8 @@ const (
 )
 
 // coreTools is the short workflow: find or start a task, record progress,
-// commits, handoffs and checks, close it, save project rules, and read
-// knowledge and code.
+// commits, handoffs and checks, close it, save project rules and knowledge,
+// and read knowledge and code.
 var coreTools = map[string]bool{
 	"project_current":  true,
 	"project_init":     true,
@@ -41,6 +41,7 @@ var coreTools = map[string]bool{
 	"context_update":   true,
 	"knowledge_search": true,
 	"knowledge_read":   true,
+	"knowledge_save":   true,
 	"search":           true,
 }
 
