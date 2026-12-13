@@ -4,7 +4,19 @@ All notable changes to Istok are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and Istok uses
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.7.0] - 2026-12-13
+
+### Upgrade notes
+
+- Update every device that syncs through a hub to 0.7.0 together, for
+  example Arch and MacBook. A device on 0.6.x cannot apply snapshots synced
+  from 0.7.0 and stops syncing the project until it is updated; 0.7.0 still
+  reads what 0.6.x devices pushed.
+- The code indexes in `~/.local/share/istok/indexes` (Linux) or
+  `~/Library/Application Support/istok/indexes` (macOS) are no longer used.
+  Delete the directory to free the space.
+- MCP clients that pass `without_retrieval` or `retrieval_override_reason`
+  get a schema error; drop the arguments.
 
 ### Removed
 
@@ -21,9 +33,7 @@ All notable changes to Istok are documented here. The format follows
   that still passes them gets a schema error.
 - Storage migration 00019 drops the code snippets stored with past snapshots
   and the retrieval budget from their metadata. Their context and knowledge
-  stay. The old index files in `~/.local/share/istok/indexes` (Linux) or
-  `~/Library/Application Support/istok/indexes` (macOS) are no longer used
-  and can be deleted.
+  stay.
 - The containerized index hardening gate and its release job are gone; the
   release smoke test now registers a project and creates a task.
 
@@ -31,8 +41,7 @@ All notable changes to Istok are documented here. The format follows
 
 - Sync skips rows of the dropped snapshot table that devices on older
   releases pushed to the hub, and adapts their snapshot metadata, so a
-  project keeps syncing while devices update. A device on an older release
-  needs an update to read snapshots synced from this one.
+  project keeps syncing while devices update.
 
 ## [0.6.2] - 2026-12-06
 
@@ -459,6 +468,7 @@ durable tasks, runs and evidence.
 - Signed releases for Linux and macOS (amd64 and arm64) and secure self-update
   with `istok update`.
 
+[0.7.0]: https://github.com/vtimame/istok.sh/compare/v0.6.2...v0.7.0
 [0.6.2]: https://github.com/vtimame/istok.sh/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/vtimame/istok.sh/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/vtimame/istok.sh/compare/v0.5.7...v0.6.0
