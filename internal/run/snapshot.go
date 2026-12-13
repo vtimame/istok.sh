@@ -16,30 +16,29 @@ const (
 	ContextSnapshotSchemaVersionV2 = "2"
 	ContextSnapshotSchemaVersionV3 = "3"
 	ContextSnapshotSchemaVersionV4 = "4"
-	ContextSnapshotSchemaVersion   = "5"
+	ContextSnapshotSchemaVersionV5 = "5"
+
+	// ContextSnapshotSchemaVersion 6 dropped retrieved code. Migration 00019
+	// removed it from older snapshots too, so they read like version 6.
+	ContextSnapshotSchemaVersion = "6"
 )
 
 type ContextSnapshot struct {
-	ID            string                           `json:"id"`
-	SchemaVersion string                           `json:"schema_version"`
-	ProjectID     string                           `json:"project_id"`
-	GeneratedAt   time.Time                        `json:"generated_at"`
-	CreatedAt     time.Time                        `json:"created_at"`
-	Records       []ContextSnapshotItem            `json:"records"`
-	Retrieval     []ContextSnapshotRetrievalItem   `json:"retrieval"`
-	Knowledge     []knowledge.BriefingItem         `json:"knowledge_catalog"`
-	Metadata      ContextSnapshotRetrievalMetadata `json:"metadata"`
+	ID            string                   `json:"id"`
+	SchemaVersion string                   `json:"schema_version"`
+	ProjectID     string                   `json:"project_id"`
+	GeneratedAt   time.Time                `json:"generated_at"`
+	CreatedAt     time.Time                `json:"created_at"`
+	Records       []ContextSnapshotItem    `json:"records"`
+	Knowledge     []knowledge.BriefingItem `json:"knowledge_catalog"`
+	Metadata      ContextSnapshotMetadata  `json:"metadata"`
 }
 
-type ContextSnapshotRetrievalMetadata struct {
-	WithoutRetrieval      bool                            `json:"without_retrieval"`
-	OverrideReason        string                          `json:"override_reason,omitempty"`
+type ContextSnapshotMetadata struct {
 	ContextOverrideReason string                          `json:"context_override_reason,omitempty"`
 	Assembly              projectcontext.AssemblyMetadata `json:"assembly,omitempty"`
 	Knowledge             knowledge.BriefingMetadata      `json:"knowledge,omitempty"`
 }
-
-type ContextSnapshotRetrievalItem = contextpack.Item
 
 type ContextSnapshotItem struct {
 	RecordID       string                     `json:"record_id"`
@@ -70,7 +69,7 @@ func (v ContextSnapshot) Validate() error {
 	if !IsUUIDv7(v.ProjectID) {
 		return NewError(CodeInvalid, "project id must be a canonical UUIDv7")
 	}
-	if v.SchemaVersion != ContextSnapshotSchemaVersionV1 && v.SchemaVersion != ContextSnapshotSchemaVersionV2 && v.SchemaVersion != ContextSnapshotSchemaVersionV3 && v.SchemaVersion != ContextSnapshotSchemaVersionV4 && v.SchemaVersion != ContextSnapshotSchemaVersion {
+	if v.SchemaVersion != ContextSnapshotSchemaVersionV1 && v.SchemaVersion != ContextSnapshotSchemaVersionV2 && v.SchemaVersion != ContextSnapshotSchemaVersionV3 && v.SchemaVersion != ContextSnapshotSchemaVersionV4 && v.SchemaVersion != ContextSnapshotSchemaVersionV5 && v.SchemaVersion != ContextSnapshotSchemaVersion {
 		return NewError(CodeInvalid, "invalid context snapshot schema version")
 	}
 	if v.GeneratedAt.IsZero() {
@@ -81,14 +80,8 @@ func (v ContextSnapshot) Validate() error {
 			return err
 		}
 	}
-	if v.SchemaVersion == ContextSnapshotSchemaVersionV1 {
-		if len(v.Retrieval) != 0 || v.Metadata.WithoutRetrieval || v.Metadata.OverrideReason != "" {
-			return NewError(CodeInvalid, "v1 context snapshot cannot contain retrieval")
-		}
-		return nil
-	}
-	if v.SchemaVersion == ContextSnapshotSchemaVersion {
-		if err := (contextpack.Metadata{WithoutRetrieval: v.Metadata.WithoutRetrieval, OverrideReason: v.Metadata.OverrideReason, ContextOverrideReason: v.Metadata.ContextOverrideReason, Assembly: v.Metadata.Assembly, Knowledge: v.Metadata.Knowledge}).Validate(); err != nil {
+	if v.SchemaVersion == ContextSnapshotSchemaVersionV5 || v.SchemaVersion == ContextSnapshotSchemaVersion {
+		if err := (contextpack.Metadata{ContextOverrideReason: v.Metadata.ContextOverrideReason, Assembly: v.Metadata.Assembly, Knowledge: v.Metadata.Knowledge}).Validate(); err != nil {
 			return err
 		}
 		if v.Metadata.Knowledge.SelectedCount != len(v.Knowledge) {
@@ -96,19 +89,6 @@ func (v ContextSnapshot) Validate() error {
 		}
 		if v.Metadata.Assembly.SelectedCount != len(v.Records) {
 			return NewError(CodeInvalid, "context snapshot selected count does not match records")
-		}
-	} else {
-		reason := strings.TrimSpace(v.Metadata.OverrideReason)
-		if v.Metadata.WithoutRetrieval != (reason != "") || reason != v.Metadata.OverrideReason {
-			return NewError(CodeInvalid, "legacy context snapshot retrieval metadata is invalid")
-		}
-	}
-	if v.Metadata.WithoutRetrieval && len(v.Retrieval) != 0 {
-		return NewError(CodeInvalid, "without_retrieval snapshot cannot contain retrieval")
-	}
-	for _, item := range v.Retrieval {
-		if err := item.Validate(); err != nil {
-			return err
 		}
 	}
 
@@ -173,14 +153,6 @@ func NewContextSnapshot(snapshotID string, value contextpack.Package, projectID 
 
 		records[i] = item
 	}
-	retrieval := make([]ContextSnapshotRetrievalItem, len(value.Retrieval))
-	for i := range value.Retrieval {
-		item := value.Retrieval[i]
-		item.MatchedTerms = append([]string{}, item.MatchedTerms...)
-		item.Provenance = append([]string{}, item.Provenance...)
-		item.Reasons = append([]string{}, item.Reasons...)
-		retrieval[i] = item
-	}
 	briefing := append([]knowledge.BriefingItem{}, value.Knowledge...)
 
 	assembly := value.Metadata.Assembly
@@ -193,9 +165,8 @@ func NewContextSnapshot(snapshotID string, value contextpack.Package, projectID 
 		GeneratedAt:   value.GeneratedAt,
 		CreatedAt:     time.Now(),
 		Records:       records,
-		Retrieval:     retrieval,
 		Knowledge:     briefing,
-		Metadata:      ContextSnapshotRetrievalMetadata{WithoutRetrieval: value.Metadata.WithoutRetrieval, OverrideReason: value.Metadata.OverrideReason, ContextOverrideReason: value.Metadata.ContextOverrideReason, Assembly: assembly, Knowledge: value.Metadata.Knowledge},
+		Metadata:      ContextSnapshotMetadata{ContextOverrideReason: value.Metadata.ContextOverrideReason, Assembly: assembly, Knowledge: value.Metadata.Knowledge},
 	}, nil
 }
 
@@ -231,14 +202,14 @@ func (v ContextSnapshotItem) validate(schemaVersion string) error {
 	if !v.Sensitivity.Valid() {
 		return NewError(CodeInvalid, "context snapshot item sensitivity is invalid")
 	}
-	if (schemaVersion == ContextSnapshotSchemaVersionV3 || schemaVersion == ContextSnapshotSchemaVersionV4 || schemaVersion == ContextSnapshotSchemaVersion) && v.Kind == projectcontext.KindInstruction {
+	if (schemaVersion == ContextSnapshotSchemaVersionV3 || schemaVersion == ContextSnapshotSchemaVersionV4 || schemaVersion == ContextSnapshotSchemaVersionV5 || schemaVersion == ContextSnapshotSchemaVersion) && v.Kind == projectcontext.KindInstruction {
 		if v.Enabled == nil || v.Priority == nil || v.Scope == nil || !v.Priority.Valid() || !v.Scope.Valid() {
 			return NewError(CodeInvalid, "context snapshot instruction policy is invalid")
 		}
 	} else if v.Enabled != nil || v.Priority != nil || v.Scope != nil {
 		return NewError(CodeInvalid, "context snapshot policy is only valid for instruction")
 	}
-	if schemaVersion == ContextSnapshotSchemaVersionV4 || schemaVersion == ContextSnapshotSchemaVersion {
+	if schemaVersion == ContextSnapshotSchemaVersionV4 || schemaVersion == ContextSnapshotSchemaVersionV5 || schemaVersion == ContextSnapshotSchemaVersion {
 		if !v.Delivery.Valid() || math.IsNaN(v.Score) || math.IsInf(v.Score, 0) {
 			return NewError(CodeInvalid, "context snapshot item delivery is invalid")
 		}

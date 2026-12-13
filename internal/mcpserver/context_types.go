@@ -104,11 +104,9 @@ type contextArchiveInput struct {
 }
 
 type contextPreviewInput struct {
-	TaskID                  string   `json:"task_id" jsonschema:"Canonical UUIDv7 task identifier."`
-	ContextLimit            int      `json:"context_limit,omitempty" jsonschema:"Maximum durable context records after relevance selection."`
-	ContextIDs              []string `json:"context_ids,omitempty" jsonschema:"Explicit context record UUIDv7 values to include."`
-	AllContext              bool     `json:"all_context,omitempty" jsonschema:"Use legacy unbounded durable context; requires context_override_reason."`
-	ContextOverrideReason   string   `json:"context_override_reason,omitempty" jsonschema:"Audited reason required with all_context."`
-	WithoutRetrieval        bool     `json:"without_retrieval,omitempty" jsonschema:"Skip repository retrieval; requires retrieval_override_reason."`
-	RetrievalOverrideReason string   `json:"retrieval_override_reason,omitempty" jsonschema:"Audited reason required with without_retrieval."`
+	TaskID                string   `json:"task_id" jsonschema:"Canonical UUIDv7 task identifier."`
+	ContextLimit          int      `json:"context_limit,omitempty" jsonschema:"Maximum durable context records after relevance selection."`
+	ContextIDs            []string `json:"context_ids,omitempty" jsonschema:"Explicit context record UUIDv7 values to include."`
+	AllContext            bool     `json:"all_context,omitempty" jsonschema:"Use legacy unbounded durable context; requires context_override_reason."`
+	ContextOverrideReason string   `json:"context_override_reason,omitempty" jsonschema:"Audited reason required with all_context."`
 }

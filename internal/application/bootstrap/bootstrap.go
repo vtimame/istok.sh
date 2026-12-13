@@ -14,7 +14,6 @@ import (
 	contextapp "github.com/vtimame/istok.sh/internal/application/context"
 	contextpackapp "github.com/vtimame/istok.sh/internal/application/contextpack"
 	exchangeapp "github.com/vtimame/istok.sh/internal/application/exchange"
-	indexingapp "github.com/vtimame/istok.sh/internal/application/indexing"
 	knowledgeapp "github.com/vtimame/istok.sh/internal/application/knowledge"
 	runapp "github.com/vtimame/istok.sh/internal/application/run"
 	runworkflow "github.com/vtimame/istok.sh/internal/application/runworkflow"
@@ -84,20 +83,6 @@ func ProjectOptions(path string) fx.Option {
 	)
 }
 
-func InitOptions(path, indexRoot string) fx.Option {
-	return fx.Options(
-		ProjectOptions(path),
-		IndexingOptions(indexRoot),
-	)
-}
-
-func IndexingOptions(indexRoot string) fx.Option {
-	return fx.Options(
-		fx.Supply(indexingapp.Config{IndexRoot: indexRoot}),
-		fx.Provide(indexingapp.NewService),
-	)
-}
-
 func TaskOptions(path string) fx.Option {
 	return kernelOptions(path)
 }
@@ -128,7 +113,6 @@ func RunWorkflowOptions(path string) fx.Option {
 func kernelOptions(path string) fx.Option {
 	return fx.Options(
 		ProjectOptions(path),
-		IndexingOptions(os.Getenv("ISTOK_INDEX_ROOT")),
 		fx.Provide(taskrepo.New),
 		fx.Provide(func(repository *taskrepo.Repository) taskapp.Repository { return repository }),
 		fx.Provide(func(repository *taskrepo.Repository) runapp.TaskResolver { return repository }),
@@ -139,8 +123,6 @@ func kernelOptions(path string) fx.Option {
 		fx.Provide(func(repository *knowledgerepo.Repository) knowledgeapp.Repository { return repository }),
 		fx.Provide(knowledgeapp.NewService),
 		fx.Provide(func(service *knowledgeapp.Service) contextpackapp.KnowledgeCatalog { return service }),
-		fx.Provide(func(service *project.Service) contextpackapp.ProjectResolver { return service }),
-		fx.Provide(func(service *indexingapp.Service) contextpackapp.TaskRetriever { return service }),
 		fx.Provide(contextpackapp.NewService),
 		fx.Provide(func(service *contextpackapp.Service) runapp.ContextPackageBuilder { return service }),
 		fx.Provide(runrepo.New),

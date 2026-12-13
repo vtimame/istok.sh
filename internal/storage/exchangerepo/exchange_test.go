@@ -17,7 +17,7 @@ func TestExportLeavesLocalDataBehind(t *testing.T) {
 	if bundle.Format != exchange.Format {
 		t.Errorf("format = %q", bundle.Format)
 	}
-	for _, name := range []string{"project_roots", "artifacts", "context_snapshot_retrieval_items", "project_task_counters"} {
+	for _, name := range []string{"project_roots", "artifacts", "project_task_counters"} {
 		if _, ok := bundle.Tables[name]; ok {
 			t.Errorf("bundle contains local table %s", name)
 		}

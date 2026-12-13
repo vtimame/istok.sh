@@ -275,7 +275,6 @@ func TestContextCLIPreviewDoctorAndLifecycle(t *testing.T) {
 
 	previewed := executeAt(t, root, database,
 		"context", "preview", "1",
-		"--without-retrieval", "--retrieval-override-reason", "preview only",
 		"--json",
 	)
 	if previewed.err != nil {

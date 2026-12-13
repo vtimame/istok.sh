@@ -32,8 +32,6 @@ var readTools = map[string]bool{
 	"context_list": true, "context_show": true, "context_search": true,
 	"context_preview": true, "context_package": true, "context_doctor": true,
 	"knowledge_catalog": true, "knowledge_search": true, "knowledge_read": true,
-	"search": true, "graph_symbol": true, "graph_neighbors": true, "graph_path": true,
-	"index_status": true, "index_rebuild": true,
 }
 
 // freshTools show tasks and runs, so they read what other devices did: the

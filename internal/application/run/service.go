@@ -65,7 +65,7 @@ func (s *Service) Claim(ctx context.Context, selector task.Selector, input run.C
 		return run.Run{}, err
 	}
 
-	pkg, err := s.contextBuilder.BuildForTask(ctx, taskValue, contextpack.BuildOptions{ContextLimit: input.ContextLimit, ExplicitContextIDs: input.ContextIDs, LegacyAllContext: input.AllContext, ContextOverrideReason: input.ContextOverrideReason, WithoutRetrieval: input.WithoutRetrieval, RetrievalOverrideReason: input.RetrievalOverrideReason})
+	pkg, err := s.contextBuilder.BuildForTask(ctx, taskValue, contextpack.BuildOptions{ContextLimit: input.ContextLimit, ExplicitContextIDs: input.ContextIDs, LegacyAllContext: input.AllContext, ContextOverrideReason: input.ContextOverrideReason})
 	if err != nil {
 		return run.Run{}, err
 	}
@@ -144,12 +144,10 @@ func (s *Service) PreviewContext(ctx context.Context, selector task.Selector, in
 	}
 
 	return s.contextBuilder.BuildForTask(ctx, taskValue, contextpack.BuildOptions{
-		ContextLimit:            input.ContextLimit,
-		ExplicitContextIDs:      input.ContextIDs,
-		LegacyAllContext:        input.AllContext,
-		ContextOverrideReason:   input.ContextOverrideReason,
-		WithoutRetrieval:        input.WithoutRetrieval,
-		RetrievalOverrideReason: input.RetrievalOverrideReason,
+		ContextLimit:          input.ContextLimit,
+		ExplicitContextIDs:    input.ContextIDs,
+		LegacyAllContext:      input.AllContext,
+		ContextOverrideReason: input.ContextOverrideReason,
 	})
 }
 

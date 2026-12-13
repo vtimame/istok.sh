@@ -242,7 +242,7 @@ func renderContextPreview(value contextpack.Package) string {
 		output.WriteString(presentation.RailLine(fmt.Sprintf("%d durable records · %d candidates · %d/%d bytes", len(value.Records), metadata.CandidateCount, metadata.Usage.DurableBytes, metadata.DurableBudgetBytes)))
 	}
 	output.WriteString("\n")
-	output.WriteString(presentation.RailLine(fmt.Sprintf("%d retrieval items · %d/%d bytes · %d/%d total", len(value.Retrieval), metadata.Usage.RetrievalBytes, metadata.RetrievalBudgetBytes, metadata.Usage.TotalBytes, metadata.TotalBudgetBytes)))
+	output.WriteString(presentation.RailLine(fmt.Sprintf("%d/%d total bytes", metadata.Usage.TotalBytes, metadata.TotalBudgetBytes)))
 	output.WriteString("\n")
 	output.WriteString(presentation.RailLine(fmt.Sprintf("%d/%d knowledge entries · %d/%d bytes", len(value.Knowledge), value.Metadata.Knowledge.CandidateCount, value.Metadata.Knowledge.UsedBytes, value.Metadata.Knowledge.BudgetBytes)))
 	for _, record := range value.Records {

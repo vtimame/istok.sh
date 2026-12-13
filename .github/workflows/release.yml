@@ -15,8 +15,6 @@ concurrency:
 jobs:
   quality:
     uses: ./.github/workflows/ci.yml
-    with:
-      run-index-hardening: true
 
   validate-tag:
     runs-on: ubuntu-24.04

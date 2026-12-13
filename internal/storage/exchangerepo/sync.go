@@ -178,6 +178,9 @@ func (r *Repository) SyncBundle(ctx context.Context, projectID string, rows []Sy
 
 	groups := map[string]map[string]SyncRow{}
 	for _, row := range rows {
+		if retiredTables[row.Table] {
+			continue
+		}
 		if _, ok := specOf(row.Table); !ok {
 			return exchange.Bundle{}, nil, exchange.Errorf(exchange.CodeInvalid, "pulled rows contain unknown table %q; update Istok", row.Table)
 		}
@@ -185,9 +188,11 @@ func (r *Repository) SyncBundle(ctx context.Context, projectID string, rows []Sy
 			if groups[row.Table] == nil {
 				groups[row.Table] = map[string]SyncRow{}
 			}
+			retireColumns(row.Table, row.Rows)
 			groups[row.Table][row.Key] = row
 			continue
 		}
+		retireColumns(row.Table, row.Rows)
 		bundle.Tables[row.Table] = append(bundle.Tables[row.Table], row.Rows...)
 	}
 

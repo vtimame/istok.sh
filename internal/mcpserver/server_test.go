@@ -17,7 +17,6 @@ import (
 
 	contextapp "github.com/vtimame/istok.sh/internal/application/context"
 	contextpackapp "github.com/vtimame/istok.sh/internal/application/contextpack"
-	indexingapp "github.com/vtimame/istok.sh/internal/application/indexing"
 	knowledgeapp "github.com/vtimame/istok.sh/internal/application/knowledge"
 	runapp "github.com/vtimame/istok.sh/internal/application/run"
 	runworkflow "github.com/vtimame/istok.sh/internal/application/runworkflow"
@@ -159,12 +158,6 @@ func TestToolProfilesAnnotationsAndSchemas(t *testing.T) {
 		"knowledge_save":         {readOnly: false, destructive: false, idempotent: false},
 		"knowledge_promote":      {readOnly: false, destructive: true, idempotent: true},
 		"knowledge_supersede":    {readOnly: false, destructive: true, idempotent: true},
-		"index_status":           {readOnly: true, destructive: false, idempotent: true},
-		"index_rebuild":          {readOnly: false, destructive: false, idempotent: true},
-		"search":                 {readOnly: true, destructive: false, idempotent: true},
-		"graph_symbol":           {readOnly: true, destructive: false, idempotent: true},
-		"graph_neighbors":        {readOnly: true, destructive: false, idempotent: true},
-		"graph_path":             {readOnly: true, destructive: false, idempotent: true},
 		"task_claim":             {readOnly: false, destructive: false, idempotent: false},
 		"run_list":               {readOnly: true, destructive: false, idempotent: true},
 		"run_show":               {readOnly: true, destructive: false, idempotent: true},
@@ -231,12 +224,6 @@ func TestToolProfilesAnnotationsAndSchemas(t *testing.T) {
 		"knowledge_save":         {readOnly: false, destructive: false, idempotent: false},
 		"knowledge_promote":      {readOnly: false, destructive: true, idempotent: true},
 		"knowledge_supersede":    {readOnly: false, destructive: true, idempotent: true},
-		"index_status":           {readOnly: true, destructive: false, idempotent: true},
-		"index_rebuild":          {readOnly: false, destructive: false, idempotent: true},
-		"search":                 {readOnly: true, destructive: false, idempotent: true},
-		"graph_symbol":           {readOnly: true, destructive: false, idempotent: true},
-		"graph_neighbors":        {readOnly: true, destructive: false, idempotent: true},
-		"graph_path":             {readOnly: true, destructive: false, idempotent: true},
 		"task_claim":             {readOnly: false, destructive: false, idempotent: false},
 		"run_list":               {readOnly: true, destructive: false, idempotent: true},
 		"run_show":               {readOnly: true, destructive: false, idempotent: true},
@@ -752,9 +739,7 @@ func TestContextPreviewDoctorAndLifecycleTools(t *testing.T) {
 
 	taskValue := createTask(t, session, newTaskID(t), "Rotate authentication token")
 	previewed := callTool(t, session, "context_preview", map[string]any{
-		"task_id":                   taskValue.Task.ID,
-		"without_retrieval":         true,
-		"retrieval_override_reason": "preview only",
+		"task_id": taskValue.Task.ID,
 	})
 	var preview ContextPreviewResult
 	decodeStructured(t, previewed, &preview)
@@ -779,66 +764,6 @@ func TestContextPreviewDoctorAndLifecycleTools(t *testing.T) {
 	decodeStructured(t, cleared, &updated)
 	if updated.Context == nil || updated.Context.ReviewAfter != nil || updated.Context.ExpiresAt != nil {
 		t.Fatalf("cleared context = %+v", updated)
-	}
-}
-
-func TestIndexToolsUseFixedProjectAndVersionedContracts(t *testing.T) {
-	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "sample.go"), []byte("package sample\n\nfunc TargetSymbol() {}\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	_, session := newSession(t, Worker, root)
-	projectValue := initProject(t, session, "indexed")
-
-	statusResult := callTool(t, session, "index_status", map[string]any{})
-	var status indexStatusResult
-	decodeStructured(t, statusResult, &status)
-	if status.SchemaVersion != "1" || status.Project == nil || status.Project.ID != projectValue.ID || status.Status == nil {
-		t.Fatalf("index status = %+v", status)
-	}
-
-	rebuildResult := callTool(t, session, "index_rebuild", map[string]any{})
-	var rebuilt indexStatusResult
-	decodeStructured(t, rebuildResult, &rebuilt)
-	if rebuilt.Status == nil || rebuilt.Project == nil || rebuilt.Project.ID != projectValue.ID {
-		t.Fatalf("index rebuild = %+v", rebuilt)
-	}
-
-	searchResult := callTool(t, session, "search", map[string]any{"query": "TargetSymbol"})
-	var searched indexSearchResult
-	decodeStructured(t, searchResult, &searched)
-	if searched.ContractVersion == "" || searched.Results == nil || len(searched.Results) == 0 || searched.Project == nil || searched.Project.ID != projectValue.ID {
-		t.Fatalf("search result = %+v", searched)
-	}
-
-	symbolResult := callTool(t, session, "graph_symbol", map[string]any{"name": "TargetSymbol"})
-	var symbols graphSymbolResult
-	decodeStructured(t, symbolResult, &symbols)
-	if symbols.ContractVersion == "" || symbols.Symbols == nil || len(symbols.Symbols) == 0 {
-		t.Fatalf("graph symbols = %+v", symbols)
-	}
-
-	neighborsResult := callTool(t, session, "graph_neighbors", map[string]any{"name": "TargetSymbol"})
-	var neighbors graphNeighborsResult
-	decodeStructured(t, neighborsResult, &neighbors)
-	if neighbors.Neighbors == nil || neighbors.ContractVersion == "" {
-		t.Fatalf("graph neighbors = %+v", neighbors)
-	}
-	pathsResult := callTool(t, session, "graph_path", map[string]any{"from": "TargetSymbol", "to": "TargetSymbol"})
-	var paths graphPathResult
-	decodeStructured(t, pathsResult, &paths)
-	if paths.Paths == nil || paths.ContractVersion == "" {
-		t.Fatalf("graph paths = %+v", paths)
-	}
-
-	failed := callTool(t, session, "search", map[string]any{"query": "TargetSymbol", "limit": -1})
-	if !failed.IsError {
-		t.Fatalf("negative search limit result = %+v", failed)
-	}
-	var failedSearch indexSearchResult
-	decodeStructured(t, failed, &failedSearch)
-	if failedSearch.Error == nil || failedSearch.Error.Code != indexingapp.ErrorCode || failedSearch.Results == nil {
-		t.Fatalf("search error = %+v", failedSearch)
 	}
 }
 
@@ -970,28 +895,6 @@ func TestRunToolsLifecycleAndCompletion(t *testing.T) {
 	decodeStructured(t, completedTask, &completed)
 	if completed.Task == nil || completed.Task.Status != task.StatusDone {
 		t.Fatalf("task complete = %+v", completed)
-	}
-}
-
-func TestTaskClaimOverrideIsPassedToContextSnapshot(t *testing.T) {
-	_, worker := newSession(t, Worker, t.TempDir())
-	initProject(t, worker, "override")
-	created := createTask(t, worker, newTaskID(t), "override claim")
-	claimed := callTool(t, worker, "task_claim", map[string]any{
-		"task_id":                   created.Task.ID,
-		"without_retrieval":         true,
-		"retrieval_override_reason": "maintenance",
-	})
-	var runResult RunResult
-	decodeStructured(t, claimed, &runResult)
-	if runResult.Run == nil {
-		t.Fatalf("claim = %+v", runResult)
-	}
-	show := callTool(t, worker, "run_show", map[string]any{"run_id": runResult.Run.ID})
-	var showResult RunShowResult
-	decodeStructured(t, show, &showResult)
-	if showResult.Show == nil || !showResult.Show.Snapshot.Metadata.WithoutRetrieval || showResult.Show.Snapshot.Metadata.OverrideReason != "maintenance" || showResult.Show.Snapshot.Retrieval == nil {
-		t.Fatalf("show = %+v", showResult)
 	}
 }
 
@@ -1406,26 +1309,10 @@ func assertScopedSchema(t *testing.T, tool *mcp.Tool) {
 			t.Fatalf("%s exposes caller-controlled project scope in input schema: %s", tool.Name, schema)
 		}
 	}
-	if isIndexTool(tool.Name) {
-		for _, forbidden := range []string{"project", "cwd"} {
-			if _, exists := decoded.Properties[forbidden]; exists {
-				t.Fatalf("%s exposes caller-controlled %q in input schema: %s", tool.Name, forbidden, schema)
-			}
-		}
-	}
 	if tool.Name == "project_rebind" || tool.Name == "project_restore" {
 		if _, exists := decoded.Properties["name"]; exists {
 			t.Fatalf("%s schema unexpectedly includes name: %s", tool.Name, schema)
 		}
-	}
-}
-
-func isIndexTool(name string) bool {
-	switch name {
-	case "index_status", "index_rebuild", "search", "graph_symbol", "graph_neighbors", "graph_path":
-		return true
-	default:
-		return false
 	}
 }
 
@@ -1473,10 +1360,6 @@ func newSessionWithTools(t *testing.T, profile Profile, tools ToolSet, root, dat
 		fx.Provide(func(repository *runrepo.Repository) taskapp.ActiveRunInspector { return repository }),
 		fx.Provide(taskapp.NewService),
 		fx.Provide(func(repository *taskrepo.Repository) runapp.TaskResolver { return repository }),
-		fx.Supply(indexingapp.Config{IndexRoot: filepath.Join(filepath.Dir(database), "indexes")}),
-		fx.Provide(indexingapp.NewService),
-		fx.Provide(func(service *project.Service) contextpackapp.ProjectResolver { return service }),
-		fx.Provide(func(service *indexingapp.Service) contextpackapp.TaskRetriever { return service }),
 		fx.Provide(contextpackapp.NewService),
 		fx.Provide(func(service *contextpackapp.Service) runapp.ContextPackageBuilder { return service }),
 		fx.Provide(runapp.NewService),
@@ -1485,8 +1368,8 @@ func newSessionWithTools(t *testing.T, profile Profile, tools ToolSet, root, dat
 		}),
 		fx.Provide(runworkflow.NewService),
 		fx.Provide(func(db *sql.DB) HealthChecker { return db }),
-		fx.Provide(func(health HealthChecker, service *project.Service, tasks *taskapp.Service, contexts *contextapp.Service, knowledge *knowledgeapp.Service, indexes *indexingapp.Service, runs *runapp.Service, workflow *runworkflow.Service) (*mcp.Server, error) {
-			return New(health, service, tasks, contexts, knowledge, indexes, runs, workflow, calls, buildinfo.Info{Version: "test"}, Config{Profile: profile, Tools: tools, Root: root, ActorID: actorID, ActorName: "MCP Agent"})
+		fx.Provide(func(health HealthChecker, service *project.Service, tasks *taskapp.Service, contexts *contextapp.Service, knowledge *knowledgeapp.Service, runs *runapp.Service, workflow *runworkflow.Service) (*mcp.Server, error) {
+			return New(health, service, tasks, contexts, knowledge, runs, workflow, calls, buildinfo.Info{Version: "test"}, Config{Profile: profile, Tools: tools, Root: root, ActorID: actorID, ActorName: "MCP Agent"})
 		}),
 		fx.Invoke(func(value *mcp.Server) { server = value }),
 	)

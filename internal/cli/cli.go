@@ -17,7 +17,6 @@ import (
 	"go.uber.org/fx"
 
 	"github.com/vtimame/istok.sh/internal/application/bootstrap"
-	indexingapp "github.com/vtimame/istok.sh/internal/application/indexing"
 	updateapp "github.com/vtimame/istok.sh/internal/application/update"
 	"github.com/vtimame/istok.sh/internal/buildinfo"
 	"github.com/vtimame/istok.sh/internal/cli/presentation"
@@ -40,9 +39,6 @@ type CLI struct {
 	Knowledge  KnowledgeCommand       `cmd:"" help:"Manage pull-first project knowledge outside the repository."`
 	Export     ExportCommand          `cmd:"" help:"Export projects to a file for another device."`
 	Import     ImportCommand          `cmd:"" help:"Import projects exported on another device."`
-	Index      IndexCommand           `cmd:"" help:"Inspect and rebuild the local code index."`
-	Search     SearchCommand          `cmd:"" help:"Search the local code index."`
-	Graph      GraphCommand           `cmd:"" help:"Explore the local code graph."`
 	Usage      UsageCommand           `cmd:"" help:"Report how agents used Istok through MCP on this device."`
 	Resume     ResumeCommand          `cmd:"" help:"Print the interrupted work of the current project, for an agent hook."`
 	Sync       SyncCommand            `cmd:"" help:"Sync projects between devices through a hub."`
@@ -272,14 +268,6 @@ func ExecuteAt(ctx context.Context, args []string, input io.Reader, output, erro
 		return runExport(ctx, command.Export, cwd, output)
 	case strings.HasPrefix(commandName, "import"):
 		return runImport(ctx, command.Import, cwd, input, output)
-	case commandName == "index status":
-		return runIndexStatus(ctx, command.Index.Status, cwd, output)
-	case commandName == "index rebuild":
-		return runIndexRebuild(ctx, command.Index.Rebuild, cwd, output)
-	case strings.HasPrefix(commandName, "search"):
-		return runIndexSearch(ctx, command.Search, cwd, output)
-	case strings.HasPrefix(commandName, "graph"):
-		return runGraph(ctx, command.Graph, commandName, cwd, output)
 	case commandName == "update":
 		return runUpdate(ctx, command.Update, input, output)
 	case commandName == "migrate":
@@ -376,27 +364,14 @@ func runProject(ctx context.Context, database string, jsonOutput bool, output io
 
 func runInit(ctx context.Context, command InitCommand, cwd string, output io.Writer) error {
 	var projectService *project.Service
-	var indexService *indexingapp.Service
 	app := fx.New(
 		fx.NopLogger,
-		bootstrap.InitOptions(command.Database, os.Getenv("ISTOK_INDEX_ROOT")),
-		fx.Invoke(func(projects *project.Service, indexes *indexingapp.Service) {
-			projectService = projects
-			indexService = indexes
-		}),
+		bootstrap.ProjectOptions(command.Database),
+		fx.Invoke(func(projects *project.Service) { projectService = projects }),
 	)
 
 	return runProjectApplication(ctx, command.JSON, output, app, func() (any, error) {
-		result, err := projectService.Init(ctx, resolvePath(cwd, command.Path), command.Name)
-		if err != nil {
-			return nil, err
-		}
-
-		if _, err := indexService.EnsureFresh(ctx, result.Project); err != nil {
-			return nil, err
-		}
-
-		return result, nil
+		return projectService.Init(ctx, resolvePath(cwd, command.Path), command.Name)
 	})
 }
 
@@ -465,9 +440,6 @@ func jsonError(err error) error {
 }
 
 func commandErrorCode(err error) project.Code {
-	if indexingapp.IsError(err) {
-		return project.Code(indexingapp.ErrorCode)
-	}
 	if code, ok := exchange.ErrorCode(err); ok {
 		return project.Code(code)
 	}

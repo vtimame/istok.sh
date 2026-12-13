@@ -91,17 +91,13 @@ func (r *Repository) Claim(ctx context.Context, input runmodel.ClaimRecord) (run
 		}
 
 		body := input.RunID
-		if input.Snapshot.Metadata.WithoutRetrieval || input.Snapshot.Metadata.ContextOverrideReason != "" {
+		if input.Snapshot.Metadata.ContextOverrideReason != "" {
 			encoded, encodeErr := json.Marshal(struct {
 				RunID                 string `json:"run_id"`
-				WithoutRetrieval      bool   `json:"without_retrieval"`
-				OverrideReason        string `json:"override_reason,omitempty"`
 				AllContext            bool   `json:"all_context"`
 				ContextOverrideReason string `json:"context_override_reason,omitempty"`
 			}{
 				RunID:                 input.RunID,
-				WithoutRetrieval:      input.Snapshot.Metadata.WithoutRetrieval,
-				OverrideReason:        input.Snapshot.Metadata.OverrideReason,
 				AllContext:            input.Snapshot.Metadata.ContextOverrideReason != "",
 				ContextOverrideReason: input.Snapshot.Metadata.ContextOverrideReason,
 			})
@@ -229,11 +225,7 @@ func insertSnapshot(ctx context.Context, conn *sql.Conn, snapshot runmodel.Conte
 			return mapSQLError(err, "context snapshot item conflicts with existing data")
 		}
 	}
-	if snapshot.SchemaVersion == runmodel.ContextSnapshotSchemaVersionV4 || snapshot.SchemaVersion == runmodel.ContextSnapshotSchemaVersion {
-		_, err = conn.ExecContext(ctx, `INSERT INTO context_snapshot_retrieval_metadata (snapshot_id,without_retrieval,override_reason) VALUES (?,?,?)`, snapshot.ID, snapshot.Metadata.WithoutRetrieval, snapshot.Metadata.OverrideReason)
-		if err != nil {
-			return mapSQLError(err, "context snapshot retrieval metadata conflicts with existing data")
-		}
+	if snapshot.SchemaVersion == runmodel.ContextSnapshotSchemaVersionV4 || hasKnowledgeMetadata(snapshot.SchemaVersion) {
 		warnings, err := json.Marshal(snapshot.Metadata.Assembly.Warnings)
 		if err != nil {
 			return fmt.Errorf("encode context assembly warnings: %w", err)
@@ -246,56 +238,38 @@ func insertSnapshot(ctx context.Context, conn *sql.Conn, snapshot runmodel.Conte
 		assemblyQuery := `
 			INSERT INTO context_snapshot_assembly_metadata (
 				snapshot_id,assembly_version,context_override_reason,task_query_hash,candidate_set_hash,
-				candidate_count,selected_count,durable_budget_bytes,retrieval_budget_bytes,total_budget_bytes,
-				always_bytes,explicit_bytes,ranked_bytes,durable_bytes,retrieval_bytes,total_bytes,warnings,
+				candidate_count,selected_count,durable_budget_bytes,total_budget_bytes,
+				always_bytes,explicit_bytes,ranked_bytes,durable_bytes,total_bytes,warnings,
 				knowledge_candidate_count,knowledge_selected_count,knowledge_budget_bytes,knowledge_used_bytes,knowledge_truncated
-			) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+			) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		`
 		assemblyArgs := []any{
 			snapshot.ID, assembly.Version, snapshot.Metadata.ContextOverrideReason, assembly.TaskQueryHash, assembly.CandidateSetHash,
-			assembly.CandidateCount, assembly.SelectedCount, assembly.DurableBudgetBytes, assembly.RetrievalBudgetBytes, assembly.TotalBudgetBytes,
-			assembly.Usage.AlwaysBytes, assembly.Usage.ExplicitBytes, assembly.Usage.RankedBytes, assembly.Usage.DurableBytes, assembly.Usage.RetrievalBytes, assembly.Usage.TotalBytes, string(warnings),
+			assembly.CandidateCount, assembly.SelectedCount, assembly.DurableBudgetBytes, assembly.TotalBudgetBytes,
+			assembly.Usage.AlwaysBytes, assembly.Usage.ExplicitBytes, assembly.Usage.RankedBytes, assembly.Usage.DurableBytes, assembly.Usage.TotalBytes, string(warnings),
 			knowledgeMetadata.CandidateCount, knowledgeMetadata.SelectedCount, knowledgeMetadata.BudgetBytes, knowledgeMetadata.UsedBytes, knowledgeMetadata.Truncated,
 		}
-		if snapshot.SchemaVersion == runmodel.ContextSnapshotSchemaVersion {
+		if hasKnowledgeMetadata(snapshot.SchemaVersion) {
 			assemblyQuery = `
 				INSERT INTO context_snapshot_assembly_metadata (
 					snapshot_id,assembly_version,context_override_reason,task_query_hash,candidate_set_hash,
 					candidate_count,selected_count,default_durable_budget_items,durable_budget_items,
-					durable_item_budget_reason,required_always_items,durable_budget_bytes,retrieval_budget_bytes,total_budget_bytes,
-					always_bytes,explicit_bytes,ranked_bytes,durable_bytes,retrieval_bytes,total_bytes,warnings,
+					durable_item_budget_reason,required_always_items,durable_budget_bytes,total_budget_bytes,
+					always_bytes,explicit_bytes,ranked_bytes,durable_bytes,total_bytes,warnings,
 					knowledge_candidate_count,knowledge_selected_count,knowledge_budget_bytes,knowledge_used_bytes,knowledge_truncated
-				) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+				) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 			`
 			assemblyArgs = []any{
 				snapshot.ID, assembly.Version, snapshot.Metadata.ContextOverrideReason, assembly.TaskQueryHash, assembly.CandidateSetHash,
 				assembly.CandidateCount, assembly.SelectedCount, assembly.DefaultBudgetItems, assembly.DurableBudgetItems,
-				assembly.ItemBudgetReason, assembly.RequiredAlwaysItems, assembly.DurableBudgetBytes, assembly.RetrievalBudgetBytes, assembly.TotalBudgetBytes,
-				assembly.Usage.AlwaysBytes, assembly.Usage.ExplicitBytes, assembly.Usage.RankedBytes, assembly.Usage.DurableBytes, assembly.Usage.RetrievalBytes, assembly.Usage.TotalBytes, string(warnings),
+				assembly.ItemBudgetReason, assembly.RequiredAlwaysItems, assembly.DurableBudgetBytes, assembly.TotalBudgetBytes,
+				assembly.Usage.AlwaysBytes, assembly.Usage.ExplicitBytes, assembly.Usage.RankedBytes, assembly.Usage.DurableBytes, assembly.Usage.TotalBytes, string(warnings),
 				knowledgeMetadata.CandidateCount, knowledgeMetadata.SelectedCount, knowledgeMetadata.BudgetBytes, knowledgeMetadata.UsedBytes, knowledgeMetadata.Truncated,
 			}
 		}
 		_, err = conn.ExecContext(ctx, assemblyQuery, assemblyArgs...)
 		if err != nil {
 			return mapSQLError(err, "context snapshot assembly metadata conflicts with existing data")
-		}
-		for position, item := range snapshot.Retrieval {
-			matchedTerms, err := json.Marshal(item.MatchedTerms)
-			if err != nil {
-				return fmt.Errorf("encode retrieval matched terms: %w", err)
-			}
-			provenance, err := json.Marshal(item.Provenance)
-			if err != nil {
-				return fmt.Errorf("encode retrieval provenance: %w", err)
-			}
-			reasons, err := json.Marshal(item.Reasons)
-			if err != nil {
-				return fmt.Errorf("encode retrieval reasons: %w", err)
-			}
-			_, err = conn.ExecContext(ctx, `INSERT INTO context_snapshot_retrieval_items (snapshot_id,position,item_id,contract_version,chunk_id,kind,path,language,symbol,line_start,line_end,content_hash,snippet,score,lexical_score,graph_score,matched_terms,provenance,reasons,visibility) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, snapshot.ID, position, item.ItemID, item.ContractVersion, item.ChunkID, item.Kind, item.Path, item.Language, item.Symbol, item.LineStart, item.LineEnd, item.ContentHash, item.Snippet, item.Score, item.LexicalScore, item.GraphScore, string(matchedTerms), string(provenance), string(reasons), item.Visibility)
-			if err != nil {
-				return mapSQLError(err, "context snapshot retrieval item conflicts with existing data")
-			}
 		}
 	}
 
@@ -367,4 +341,10 @@ func normalizedSnapshotAssembly(snapshot runmodel.ContextSnapshot) projectcontex
 	}
 
 	return assembly
+}
+
+// hasKnowledgeMetadata tells the snapshot versions whose assembly metadata
+// carries item budgets and the knowledge briefing.
+func hasKnowledgeMetadata(schemaVersion string) bool {
+	return schemaVersion == runmodel.ContextSnapshotSchemaVersionV5 || schemaVersion == runmodel.ContextSnapshotSchemaVersion
 }

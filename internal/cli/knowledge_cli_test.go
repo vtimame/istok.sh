@@ -137,7 +137,7 @@ func TestKnowledgeCurrentCatalogIsBoundedInContextPreview(t *testing.T) {
 		t.Fatal(createdTask.err)
 	}
 
-	previewResult := executeAt(t, root, database, "context", "preview", "1", "--without-retrieval", "--retrieval-override-reason", "test", "--json")
+	previewResult := executeAt(t, root, database, "context", "preview", "1", "--json")
 	if previewResult.err != nil {
 		t.Fatal(previewResult.err)
 	}

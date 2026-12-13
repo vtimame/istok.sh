@@ -19,7 +19,6 @@ import (
 
 	contextapp "github.com/vtimame/istok.sh/internal/application/context"
 	contextpackapp "github.com/vtimame/istok.sh/internal/application/contextpack"
-	indexingapp "github.com/vtimame/istok.sh/internal/application/indexing"
 	runapp "github.com/vtimame/istok.sh/internal/application/run"
 	taskapp "github.com/vtimame/istok.sh/internal/application/task"
 	runmodel "github.com/vtimame/istok.sh/internal/context"
@@ -116,7 +115,7 @@ func newRunFixtureAtPath(t *testing.T, database string, clock func() time.Time) 
 		tasks:          tasks,
 		contextRecords: records,
 		runs:           runs,
-		runService:     runapp.NewService(runs, tasks, contextpackapp.NewService(contextapp.NewService(records), service, indexingapp.NewService(indexingapp.Config{IndexRoot: t.TempDir()}), nil)),
+		runService:     runapp.NewService(runs, tasks, contextpackapp.NewService(contextapp.NewService(records), nil)),
 	}
 }
 
@@ -218,12 +217,11 @@ func newSnapshot(t *testing.T, projectID string, hashes map[string]string, recor
 		ProjectID:     projectID,
 		GeneratedAt:   time.Unix(1, 0).UTC(),
 		Records:       items,
-		Retrieval:     []contextpack.Item{},
 		Metadata: contextpack.Metadata{Assembly: runmodel.AssemblyMetadata{
 			Version: runmodel.AssemblyVersion, TaskQueryHash: strings.Repeat("a", 64), CandidateSetHash: strings.Repeat("b", 64),
 			CandidateCount: len(items), SelectedCount: len(items), DurableBudgetBytes: runmodel.DefaultDurableBudgetBytes,
-			RetrievalBudgetBytes: runmodel.DefaultRetrievalBudgetBytes, TotalBudgetBytes: runmodel.DefaultTotalBudgetBytes,
-			Warnings: []string{},
+			TotalBudgetBytes: runmodel.DefaultTotalBudgetBytes,
+			Warnings:         []string{},
 		}},
 	}, projectID)
 	if err != nil {
@@ -272,72 +270,6 @@ func claimRunViaService(
 	return value
 }
 
-func retrievalItem(t *testing.T) run.ContextSnapshotRetrievalItem {
-	t.Helper()
-	return run.ContextSnapshotRetrievalItem{ItemID: mustRunID(t), ContractVersion: "istok.retrieval.v1", ChunkID: "chunk", Kind: "file_chunk", Path: "internal/unique.go", Language: "go", LineStart: 1, LineEnd: 2, ContentHash: strings.Repeat("f", 64), Snippet: "UniqueSymbol", Score: 1, MatchedTerms: []string{}, Provenance: []string{}, Reasons: []string{}, Visibility: "local_only"}
-}
-
-func TestRunRepoSnapshotV2RetrievalRoundTripAndOverrideAudit(t *testing.T) {
-	f := newRunFixture(t)
-	projectValue := newProject(t, f, "retrieval")
-	taskValue := newTask(t, f, projectValue.ID, "retrieval")
-	snapshot := newSnapshot(t, projectValue.ID, nil)
-	snapshot.Retrieval = []run.ContextSnapshotRetrievalItem{retrievalItem(t)}
-	snapshot.Metadata.WithoutRetrieval = false
-	claimed := claimRun(t, f, taskValue.ID, snapshot)
-	show, err := f.runs.ShowRun(context.Background(), claimed.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(show.Snapshot.Retrieval) != 1 || show.Snapshot.Retrieval[0].Path != "internal/unique.go" || show.Snapshot.Retrieval[0].MatchedTerms == nil {
-		t.Fatalf("snapshot = %#v", show.Snapshot)
-	}
-	assembly := show.Snapshot.Metadata.Assembly
-	if assembly.DefaultBudgetItems != runmodel.DefaultMaxDurableItems || assembly.DurableBudgetItems != runmodel.DefaultMaxDurableItems || assembly.ItemBudgetReason != runmodel.ItemBudgetReasonDefault {
-		t.Fatalf("snapshot item budget metadata = %#v", assembly)
-	}
-
-	overrideTask := newTask(t, f, projectValue.ID, "override")
-	override := newSnapshot(t, projectValue.ID, nil)
-	override.Metadata.WithoutRetrieval = true
-	override.Metadata.OverrideReason = "maintenance"
-	overrideRun := claimRun(t, f, overrideTask.ID, override)
-	var body string
-	if err := f.db.QueryRowContext(context.Background(), `SELECT body FROM task_events WHERE task_id=? AND type='claimed'`, overrideTask.ID).Scan(&body); err != nil {
-		t.Fatal(err)
-	}
-	var event struct {
-		RunID            string `json:"run_id"`
-		WithoutRetrieval bool   `json:"without_retrieval"`
-		OverrideReason   string `json:"override_reason"`
-	}
-	if err := json.Unmarshal([]byte(body), &event); err != nil {
-		t.Fatal(err)
-	}
-	if event.RunID != overrideRun.ID || !event.WithoutRetrieval || event.OverrideReason != "maintenance" {
-		t.Fatalf("event = %#v", event)
-	}
-
-	allContextTask := newTask(t, f, projectValue.ID, "all context override")
-	allContext := newSnapshot(t, projectValue.ID, nil)
-	allContext.Metadata.ContextOverrideReason = "migration audit"
-	allContextRun := claimRun(t, f, allContextTask.ID, allContext)
-	if err := f.db.QueryRowContext(context.Background(), `SELECT body FROM task_events WHERE task_id=? AND type='claimed'`, allContextTask.ID).Scan(&body); err != nil {
-		t.Fatal(err)
-	}
-	var contextEvent struct {
-		RunID                 string `json:"run_id"`
-		AllContext            bool   `json:"all_context"`
-		ContextOverrideReason string `json:"context_override_reason"`
-	}
-	if err := json.Unmarshal([]byte(body), &contextEvent); err != nil {
-		t.Fatal(err)
-	}
-	if contextEvent.RunID != allContextRun.ID || !contextEvent.AllContext || contextEvent.ContextOverrideReason != "migration audit" {
-		t.Fatalf("all-context event = %#v", contextEvent)
-	}
-}
-
 func TestRunRepoReadsHistoricalV1Snapshot(t *testing.T) {
 	f := newRunFixture(t)
 	projectValue := newProject(t, f, "v1")
@@ -360,7 +292,7 @@ func TestRunRepoReadsHistoricalV1Snapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if show.Snapshot.SchemaVersion != run.ContextSnapshotSchemaVersionV1 || show.Snapshot.Retrieval == nil || len(show.Snapshot.Retrieval) != 0 {
+	if show.Snapshot.SchemaVersion != run.ContextSnapshotSchemaVersionV1 {
 		t.Fatalf("v1 snapshot = %#v", show.Snapshot)
 	}
 }
@@ -377,7 +309,6 @@ func TestRunRepoReadsHistoricalV2InstructionWithoutPolicy(t *testing.T) {
 	}{
 		{`INSERT INTO context_snapshots (id,schema_version,project_id,generated_at,created_at) VALUES (?, '2', ?, ?, ?)`, []any{snapshotID, projectValue.ID, now, now}},
 		{`INSERT INTO context_snapshot_items (snapshot_id,position,record_id,record_revision,content_hash,kind,source,visibility,sensitivity,title,body,snippet,tags) VALUES (?,0,?,1,?,'instruction','user','shared','normal','Policy','Body','Body','[]')`, []any{snapshotID, recordID, strings.Repeat("f", 64)}},
-		{`INSERT INTO context_snapshot_retrieval_metadata (snapshot_id,without_retrieval,override_reason) VALUES (?,0,'')`, []any{snapshotID}},
 		{`INSERT INTO runs (id,task_id,context_snapshot_id,revision,status,actor_id,actor_kind,actor_name,base_branch,base_commit,started_at,updated_at) VALUES (?,?,?,1,'active',?,?,?,?,?,?,?)`, []any{runID, taskValue.ID, snapshotID, testRunActor.ID, testRunActor.Kind, testRunActor.Name, "", "", now, now}},
 		{`INSERT INTO run_leases (run_id,lease_id,owner_id,owner_kind,owner_name,heartbeat_at,expires_at,updated_at) VALUES (?,?,?,?,?,?,?,?)`, []any{runID, runID, testRunActor.ID, testRunActor.Kind, testRunActor.Name, now, now, now}},
 	}
@@ -396,25 +327,6 @@ func TestRunRepoReadsHistoricalV2InstructionWithoutPolicy(t *testing.T) {
 	}
 	if err := show.Snapshot.Validate(); err != nil {
 		t.Fatalf("validate v2 snapshot: %v", err)
-	}
-}
-
-func TestRunRepoRetrievalInsertFailureRollsBackClaim(t *testing.T) {
-	f := newRunFixture(t)
-	projectValue := newProject(t, f, "rollback-retrieval")
-	taskValue := newTask(t, f, projectValue.ID, "rollback")
-	snapshot := newSnapshot(t, projectValue.ID, nil)
-	first := retrievalItem(t)
-	second := first
-	second.Path = "other.go"
-	snapshot.Retrieval = []run.ContextSnapshotRetrievalItem{first, second}
-	before := countRows(t, f.db, "SELECT COUNT(*) FROM context_snapshots")
-	_, err := f.runs.Claim(context.Background(), run.ClaimRecord{RunID: mustRunID(t), TaskID: taskValue.ID, EventID: mustRunID(t), Snapshot: snapshot, Actor: testRunActor})
-	if err == nil {
-		t.Fatal("expected retrieval insert error")
-	}
-	if countRows(t, f.db, "SELECT COUNT(*) FROM context_snapshots") != before || countRows(t, f.db, "SELECT COUNT(*) FROM runs WHERE task_id=?", taskValue.ID) != 0 || countRows(t, f.db, "SELECT COUNT(*) FROM task_events WHERE task_id=?", taskValue.ID) != 1 {
-		t.Fatal("claim transaction was not rolled back")
 	}
 }
 

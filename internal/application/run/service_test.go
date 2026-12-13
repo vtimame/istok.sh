@@ -46,12 +46,11 @@ func TestClaimCallsResolverBuilderRepositoryOnce(t *testing.T) {
 					Reasons:        []string{"task lexical relevance"},
 				},
 			},
-			Retrieval: []contextpack.Item{},
 			Metadata: contextpack.Metadata{Assembly: projectcontext.AssemblyMetadata{
 				Version: projectcontext.AssemblyVersion, TaskQueryHash: strings.Repeat("a", 64), CandidateSetHash: strings.Repeat("b", 64),
 				CandidateCount: 1, SelectedCount: 1, DurableBudgetBytes: projectcontext.DefaultDurableBudgetBytes,
-				RetrievalBudgetBytes: projectcontext.DefaultRetrievalBudgetBytes, TotalBudgetBytes: projectcontext.DefaultTotalBudgetBytes,
-				Warnings: []string{},
+				TotalBudgetBytes: projectcontext.DefaultTotalBudgetBytes,
+				Warnings:         []string{},
 			}},
 		},
 	}

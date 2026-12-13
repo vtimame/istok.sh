@@ -340,8 +340,8 @@ func TestEmbeddedMigrationIsApplied(t *testing.T) {
 		t.Fatalf("query goose version: %v", err)
 	}
 
-	if version != 18 {
-		t.Errorf("migration version = %d, want 18", version)
+	if version != 19 {
+		t.Errorf("migration version = %d, want 19", version)
 	}
 
 	for _, table := range []string{"knowledge_items", "knowledge_events"} {

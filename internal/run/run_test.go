@@ -74,23 +74,6 @@ func TestFinishExecutionInputValidateDurationMSNonNegative(t *testing.T) {
 	}
 }
 
-func TestClaimInputRequiresAuditedRetrievalOverride(t *testing.T) {
-	value := ClaimInput{WithoutRetrieval: true}
-	if ErrorCode(value.Validate()) != CodeInvalid {
-		t.Fatalf("ClaimInput.Validate() = %v", value.Validate())
-	}
-
-	value.RetrievalOverrideReason = "  unavailable index  "
-	if err := value.Validate(); err != nil {
-		t.Fatalf("ClaimInput.Validate() = %v", err)
-	}
-
-	value.WithoutRetrieval = false
-	if ErrorCode(value.Validate()) != CodeInvalid {
-		t.Fatalf("ClaimInput.Validate() = %v", value.Validate())
-	}
-}
-
 func TestClaimInputRequiresAuditedAllContextOverrideAndValidExplicitIDs(t *testing.T) {
 	value := ClaimInput{AllContext: true}
 	if ErrorCode(value.Validate()) != CodeInvalid {
@@ -243,12 +226,6 @@ func TestContextSnapshotCopiesRecordsDeeply(t *testing.T) {
 				Reasons:        []string{"delivery=always"},
 			},
 		},
-		Retrieval: []contextpack.Item{{
-			ItemID: mustID(t), ContractVersion: "istok.retrieval.v1", ChunkID: "chunk",
-			Kind: "file_chunk", Path: "main.go", Language: "go", LineStart: 1, LineEnd: 2,
-			ContentHash: validHash, Snippet: "package main", Score: 1, Visibility: "local_only",
-			MatchedTerms: []string{"title"}, Provenance: []string{}, Reasons: []string{},
-		}},
 		Metadata: validContextPackageMetadata(2),
 	}
 
@@ -267,7 +244,6 @@ func TestContextSnapshotCopiesRecordsDeeply(t *testing.T) {
 	contextPackage.Records[0].Tags[0] = "changed"
 	*contextPackage.Records[1].Enabled = false
 	*contextPackage.Records[1].Priority = projectcontext.PriorityLow
-	contextPackage.Retrieval[0].MatchedTerms[0] = "changed"
 	contextPackage.Metadata.Assembly.Warnings = append(contextPackage.Metadata.Assembly.Warnings, "changed")
 	if snapshot.Records[0].Title == "changed" {
 		t.Fatal("snapshot title changed after source mutation")
@@ -277,12 +253,6 @@ func TestContextSnapshotCopiesRecordsDeeply(t *testing.T) {
 	}
 	if snapshot.Records[1].Enabled == nil || !*snapshot.Records[1].Enabled || snapshot.Records[1].Priority == nil || *snapshot.Records[1].Priority != projectcontext.PriorityHigh {
 		t.Fatal("snapshot instruction policy changed after source mutation")
-	}
-	if snapshot.Retrieval[0].MatchedTerms[0] == "changed" {
-		t.Fatal("snapshot retrieval changed after source mutation")
-	}
-	if snapshot.Retrieval[0].Provenance == nil || snapshot.Retrieval[0].Reasons == nil {
-		t.Fatal("snapshot retrieval arrays must remain non-nil")
 	}
 	if len(snapshot.Metadata.Assembly.Warnings) != 0 {
 		t.Fatalf("snapshot assembly warnings changed after source mutation: %v", snapshot.Metadata.Assembly.Warnings)
@@ -306,7 +276,6 @@ func TestContextSnapshotValidationPreservesHistoricalInstructionSchemas(t *testi
 		ProjectID:   mustProjectID(t),
 		GeneratedAt: time.Now().UTC(),
 		Records:     []ContextSnapshotItem{item},
-		Retrieval:   []ContextSnapshotRetrievalItem{},
 	}
 
 	for _, version := range []string{ContextSnapshotSchemaVersionV1, ContextSnapshotSchemaVersionV2} {
@@ -399,7 +368,7 @@ func validContextPackageMetadata(selected int) contextpack.Metadata {
 	return contextpack.Metadata{Assembly: projectcontext.AssemblyMetadata{
 		Version: projectcontext.AssemblyVersion, TaskQueryHash: strings.Repeat("a", 64), CandidateSetHash: strings.Repeat("b", 64),
 		CandidateCount: selected, SelectedCount: selected, DurableBudgetBytes: projectcontext.DefaultDurableBudgetBytes,
-		RetrievalBudgetBytes: projectcontext.DefaultRetrievalBudgetBytes, TotalBudgetBytes: projectcontext.DefaultTotalBudgetBytes,
-		Warnings: []string{},
+		TotalBudgetBytes: projectcontext.DefaultTotalBudgetBytes,
+		Warnings:         []string{},
 	}}
 }

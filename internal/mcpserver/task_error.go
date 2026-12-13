@@ -3,7 +3,6 @@ package mcpserver
 import (
 	"errors"
 
-	indexingapp "github.com/vtimame/istok.sh/internal/application/indexing"
 	contextmodel "github.com/vtimame/istok.sh/internal/context"
 	"github.com/vtimame/istok.sh/internal/knowledge"
 	"github.com/vtimame/istok.sh/internal/project"
@@ -35,9 +34,6 @@ func errorCode(err error) string {
 	var runError *run.Error
 	if errors.As(err, &runError) {
 		return string(runError.Code)
-	}
-	if indexingapp.IsError(err) {
-		return indexingapp.ErrorCode
 	}
 
 	return string(task.CodeInternal)

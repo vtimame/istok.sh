@@ -170,9 +170,6 @@ func (d *device) seedProject(name string) {
 		d.exec("INSERT INTO context_snapshot_items (snapshot_id, position, record_id, record_revision, content_hash, kind, source, visibility, sensitivity, title) "+
 			"VALUES (?, ?, ?, 1, ?, 'note', 'agent', ?, 'normal', 'Note')", snapshotID, position, record.id, sampleHash, record.visibility)
 	}
-	d.exec("INSERT INTO context_snapshot_retrieval_items (snapshot_id, position, item_id, contract_version, chunk_id, kind, path, language, line_start, line_end, "+
-		"content_hash, snippet, score, lexical_score, graph_score, visibility) VALUES (?, 0, 'item', 'v1', 'chunk', 'file_chunk', 'main.go', 'go', 1, 2, ?, "+
-		"'package main', 1, 1, 0, 'local_only')", snapshotID, sampleHash)
 
 	d.exec("INSERT INTO runs (id, task_id, context_snapshot_id, status, "+actorColumns+", started_at, updated_at, finished_at, "+
 		"finished_actor_id, finished_actor_kind, finished_actor_name, result_summary) VALUES (?, ?, ?, 'succeeded', "+actorValues+", ?, ?, ?, 'agent-1', 'agent', 'Agent', 'Done')",

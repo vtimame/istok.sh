@@ -98,15 +98,13 @@ type ContextEnabledCommand struct {
 }
 
 type ContextPreviewCommand struct {
-	Task                    int64    `arg:"" help:"Task number in the current project."`
-	ContextLimit            int      `name:"context-limit" help:"Explicit durable record limit (1-64); zero auto-expands for required always context."`
-	ContextID               []string `name:"context-id" help:"Explicit context record UUIDv7 to include; can be repeated."`
-	AllContext              bool     `name:"all-context" help:"Use legacy unbounded durable context; requires --context-override-reason."`
-	ContextOverrideReason   string   `name:"context-override-reason" help:"Audited reason required with --all-context."`
-	WithoutRetrieval        bool     `name:"without-retrieval" help:"Skip repository retrieval; requires --retrieval-override-reason."`
-	RetrievalOverrideReason string   `name:"retrieval-override-reason" help:"Audited reason required with --without-retrieval."`
-	Database                string   `name:"database" help:"Path to the SQLite database." env:"ISTOK_DATABASE"`
-	JSON                    bool     `name:"json" help:"Write a versioned JSON response."`
+	Task                  int64    `arg:"" help:"Task number in the current project."`
+	ContextLimit          int      `name:"context-limit" help:"Explicit durable record limit (1-64); zero auto-expands for required always context."`
+	ContextID             []string `name:"context-id" help:"Explicit context record UUIDv7 to include; can be repeated."`
+	AllContext            bool     `name:"all-context" help:"Use legacy unbounded durable context; requires --context-override-reason."`
+	ContextOverrideReason string   `name:"context-override-reason" help:"Audited reason required with --all-context."`
+	Database              string   `name:"database" help:"Path to the SQLite database." env:"ISTOK_DATABASE"`
+	JSON                  bool     `name:"json" help:"Write a versioned JSON response."`
 }
 
 type ContextDoctorCommand struct {

@@ -4,30 +4,16 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
-	indexingapp "github.com/vtimame/istok.sh/internal/application/indexing"
 	contextmodel "github.com/vtimame/istok.sh/internal/context"
 	runmodel "github.com/vtimame/istok.sh/internal/run"
 	"github.com/vtimame/istok.sh/internal/task"
 )
-
-func TestRunErrorCodeMapsClaimDependencies(t *testing.T) {
-	contextErr := contextmodel.NewError(contextmodel.CodeConflict, "context conflict")
-	indexErr := &indexingapp.Error{Cause: errors.New("index failed")}
-
-	if got := runErrorCode(contextErr); got != string(contextmodel.CodeConflict) {
-		t.Fatalf("context error code = %q", got)
-	}
-	if got := runErrorCode(indexErr); got != indexingapp.ErrorCode {
-		t.Fatalf("index error code = %q", got)
-	}
-}
 
 func TestCLIJSONErrorsIncludeStructuredContextBudgetDetails(t *testing.T) {
 	contextErr := contextmodel.NewBudgetError("too many required records", contextmodel.BudgetFailure{
@@ -220,45 +206,6 @@ func TestRunCLIJSONKernelWorkflowAndImmutableSnapshot(t *testing.T) {
 	completion := decodeJSONResultAtVersion[taskCompletionResult](t, completed.output, "2")
 	if completion.Task.Status != task.StatusDone || completion.Task.Revision != 2 || completion.Completion.ValidationID == nil {
 		t.Fatalf("completion = %+v", completion)
-	}
-}
-
-func TestTaskClaimAutomaticallySnapshotsLocalRetrieval(t *testing.T) {
-	root := t.TempDir()
-	database := filepath.Join(t.TempDir(), "istok.db")
-	path := filepath.Join(root, "unique.go")
-	if err := os.WriteFile(path, []byte("package unique\n\nfunc IstokUniqueClaimSymbol() {}\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	initialized := executeAt(t, root, database, "init", "--json")
-	projectID := decodeJSONResult[struct {
-		Project struct {
-			ID string `json:"id"`
-		} `json:"project"`
-	}](t, initialized.output).Project.ID
-	tasks, _ := newTaskRepositoryForTest(t, database)
-	if _, err := tasks.Create(context.Background(), task.CreateInput{ProjectID: projectID, Title: "IstokUniqueClaimSymbol"}, task.ActorSnapshot{ID: "test", Kind: "test", Name: "Test"}); err != nil {
-		t.Fatal(err)
-	}
-	claimed := executeAt(t, root, database, "task", "claim", "1", "--json")
-	if claimed.err != nil {
-		t.Fatal(claimed.err)
-	}
-	runValue := decodeJSONResultAtVersion[runmodel.Run](t, claimed.output, "2")
-	shown := executeAt(t, root, database, "run", "show", runValue.ID, "--json")
-	if shown.err != nil {
-		t.Fatal(shown.err)
-	}
-	before := decodeJSONResultAtVersion[runmodel.Show](t, shown.output, "2").Snapshot
-	if len(before.Retrieval) == 0 || before.Retrieval[0].Visibility != "local_only" {
-		t.Fatalf("retrieval = %#v", before.Retrieval)
-	}
-	if err := os.Remove(path); err != nil {
-		t.Fatal(err)
-	}
-	after := decodeJSONResultAtVersion[runmodel.Show](t, executeAt(t, root, database, "run", "show", runValue.ID, "--json").output, "2").Snapshot
-	if after.Retrieval[0].Snippet != before.Retrieval[0].Snippet || after.Retrieval[0].ContentHash != before.Retrieval[0].ContentHash {
-		t.Fatalf("snapshot changed: before=%#v after=%#v", before.Retrieval[0], after.Retrieval[0])
 	}
 }
 

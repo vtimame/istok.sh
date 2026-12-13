@@ -76,12 +76,12 @@ func TestSyncFilterPullsBeforeTaskStartAndReadsAndPushesAfterWrites(t *testing.T
 	}
 
 	for name, want := range map[string][]string{
-		"task_start":    {"sync", "call", "nudge"},
-		"task_progress": {"call", "nudge"},
-		"task_show":     {"refresh", "call"},
-		"task_list":     {"refresh", "call"},
-		"search":        {"call"},
-		"run_heartbeat": {"call"},
+		"task_start":     {"sync", "call", "nudge"},
+		"task_progress":  {"call", "nudge"},
+		"task_show":      {"refresh", "call"},
+		"task_list":      {"refresh", "call"},
+		"knowledge_read": {"call"},
+		"run_heartbeat":  {"call"},
 	} {
 		if got := call(name); !slices.Equal(got, want) {
 			t.Errorf("%s: steps %v, want %v", name, got, want)

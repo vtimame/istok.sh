@@ -4,6 +4,36 @@ All notable changes to Istok are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and Istok uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Removed
+
+- Code indexing is gone: `istok index`, `istok search` and `istok graph`, the
+  MCP tools `search`, `index_status`, `index_rebuild`, `graph_symbol`,
+  `graph_neighbors` and `graph_path`, and the Bleve and Tree-sitter
+  dependencies. `istok init` no longer builds an index, and claiming a task no
+  longer scans the repository. Agents find code with their own tools.
+- A task claim no longer includes code: the context snapshot (now schema
+  version 6) carries the selected project context and the knowledge catalog.
+  The `--without-retrieval` and `--override-reason` flags of `task claim` and
+  `context preview`, and the `without_retrieval` and
+  `retrieval_override_reason` arguments of the MCP tools, are gone; a client
+  that still passes them gets a schema error.
+- Storage migration 00019 drops the code snippets stored with past snapshots
+  and the retrieval budget from their metadata. Their context and knowledge
+  stay. The old index files in `~/.local/share/istok/indexes` (Linux) or
+  `~/Library/Application Support/istok/indexes` (macOS) are no longer used
+  and can be deleted.
+- The containerized index hardening gate and its release job are gone; the
+  release smoke test now registers a project and creates a task.
+
+### Changed
+
+- Sync skips rows of the dropped snapshot table that devices on older
+  releases pushed to the hub, and adapts their snapshot metadata, so a
+  project keeps syncing while devices update. A device on an older release
+  needs an update to read snapshots synced from this one.
+
 ## [0.6.2] - 2026-12-06
 
 ### Added

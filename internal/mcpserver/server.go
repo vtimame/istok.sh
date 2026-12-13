@@ -10,7 +10,6 @@ import (
 	"go.uber.org/fx"
 
 	contextapp "github.com/vtimame/istok.sh/internal/application/context"
-	indexingapp "github.com/vtimame/istok.sh/internal/application/indexing"
 	knowledgeapp "github.com/vtimame/istok.sh/internal/application/knowledge"
 	runapp "github.com/vtimame/istok.sh/internal/application/run"
 	runworkflow "github.com/vtimame/istok.sh/internal/application/runworkflow"
@@ -80,7 +79,7 @@ func Module(config Config) fx.Option {
 	return fx.Module("mcp", fx.Supply(config), fx.Provide(New))
 }
 
-func New(health HealthChecker, service *project.Service, tasks *taskapp.Service, contexts *contextapp.Service, knowledge *knowledgeapp.Service, indexes *indexingapp.Service, runs *runapp.Service, workflow *runworkflow.Service, calls CallRecorder, info buildinfo.Info, config Config) (*mcp.Server, error) {
+func New(health HealthChecker, service *project.Service, tasks *taskapp.Service, contexts *contextapp.Service, knowledge *knowledgeapp.Service, runs *runapp.Service, workflow *runworkflow.Service, calls CallRecorder, info buildinfo.Info, config Config) (*mcp.Server, error) {
 	if config.Profile == "" {
 		config.Profile = Worker
 	}
@@ -137,7 +136,6 @@ func New(health HealthChecker, service *project.Service, tasks *taskapp.Service,
 	addTaskTools(server, service, tasks, runs, config.Root, actor)
 	addContextTools(server, service, contexts, runs, config.Root, actor)
 	addKnowledgeTools(server, service, knowledge, config.Root, actor)
-	addIndexTools(server, service, indexes, config.Root)
 	addRunTools(server, service, runs, workflow, config.Root, actor, config.Profile)
 	addShortcutTools(server, service, tasks, runs, config.Root, actor)
 	addCommitTools(server, service, tasks, runs, config.Root, actor)

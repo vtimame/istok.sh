@@ -144,7 +144,6 @@ func (r *Repository) ShowRun(ctx context.Context, id string) (runmodel.Show, err
 func (r *Repository) getSnapshot(ctx context.Context, id string) (runmodel.ContextSnapshot, error) {
 	var value runmodel.ContextSnapshot
 	value.Records = make([]runmodel.ContextSnapshotItem, 0)
-	value.Retrieval = make([]runmodel.ContextSnapshotRetrievalItem, 0)
 	value.Knowledge = make([]knowledge.BriefingItem, 0)
 	var generatedAt, createdAt string
 	var knowledgeCatalog string
@@ -220,12 +219,12 @@ func (r *Repository) getSnapshot(ctx context.Context, id string) (runmodel.Conte
 		if err := json.Unmarshal([]byte(tags), &item.Tags); err != nil {
 			return runmodel.ContextSnapshot{}, fmt.Errorf("decode context snapshot tags: %w", err)
 		}
-		if (value.SchemaVersion == runmodel.ContextSnapshotSchemaVersionV3 || value.SchemaVersion == runmodel.ContextSnapshotSchemaVersionV4 || value.SchemaVersion == runmodel.ContextSnapshotSchemaVersion) && item.Kind == "instruction" {
+		if (value.SchemaVersion == runmodel.ContextSnapshotSchemaVersionV3 || value.SchemaVersion == runmodel.ContextSnapshotSchemaVersionV4 || hasKnowledgeMetadata(value.SchemaVersion)) && item.Kind == "instruction" {
 			item.Enabled = boolPtr(enabled != 0)
 			item.Priority = priorityPtr(priority)
 			item.Scope = scopePtr(scope)
 		}
-		if value.SchemaVersion == runmodel.ContextSnapshotSchemaVersionV4 || value.SchemaVersion == runmodel.ContextSnapshotSchemaVersion {
+		if value.SchemaVersion == runmodel.ContextSnapshotSchemaVersionV4 || hasKnowledgeMetadata(value.SchemaVersion) {
 			item.Delivery = projectcontext.Delivery(delivery)
 			item.Lane = lane
 			if err := json.Unmarshal([]byte(matchedTerms), &item.MatchedTerms); err != nil {
@@ -244,27 +243,21 @@ func (r *Repository) getSnapshot(ctx context.Context, id string) (runmodel.Conte
 	if value.SchemaVersion == runmodel.ContextSnapshotSchemaVersionV1 {
 		return value, nil
 	}
-	var withoutRetrieval int
-	err = r.db.QueryRowContext(ctx, `SELECT without_retrieval,override_reason FROM context_snapshot_retrieval_metadata WHERE snapshot_id=?`, id).Scan(&withoutRetrieval, &value.Metadata.OverrideReason)
-	if err != nil {
-		return runmodel.ContextSnapshot{}, fmt.Errorf("get context snapshot retrieval metadata: %w", err)
-	}
-	value.Metadata.WithoutRetrieval = withoutRetrieval != 0
-	if value.SchemaVersion == runmodel.ContextSnapshotSchemaVersionV4 || value.SchemaVersion == runmodel.ContextSnapshotSchemaVersion {
+	if value.SchemaVersion == runmodel.ContextSnapshotSchemaVersionV4 || hasKnowledgeMetadata(value.SchemaVersion) {
 		var warnings string
 		assembly := &value.Metadata.Assembly
 		query := `
 			SELECT assembly_version,context_override_reason,task_query_hash,candidate_set_hash,
-			       candidate_count,selected_count,durable_budget_bytes,retrieval_budget_bytes,total_budget_bytes,
-			       always_bytes,explicit_bytes,ranked_bytes,durable_bytes,retrieval_bytes,total_bytes,warnings
+			       candidate_count,selected_count,durable_budget_bytes,total_budget_bytes,
+			       always_bytes,explicit_bytes,ranked_bytes,durable_bytes,total_bytes,warnings
 			FROM context_snapshot_assembly_metadata WHERE snapshot_id=?
 		`
-		if value.SchemaVersion == runmodel.ContextSnapshotSchemaVersion {
+		if hasKnowledgeMetadata(value.SchemaVersion) {
 			query = `
 				SELECT assembly_version,context_override_reason,task_query_hash,candidate_set_hash,
 				       candidate_count,selected_count,default_durable_budget_items,durable_budget_items,
-				       durable_item_budget_reason,required_always_items,durable_budget_bytes,retrieval_budget_bytes,total_budget_bytes,
-				       always_bytes,explicit_bytes,ranked_bytes,durable_bytes,retrieval_bytes,total_bytes,warnings,
+				       durable_item_budget_reason,required_always_items,durable_budget_bytes,total_budget_bytes,
+				       always_bytes,explicit_bytes,ranked_bytes,durable_bytes,total_bytes,warnings,
 				       knowledge_candidate_count,knowledge_selected_count,knowledge_budget_bytes,knowledge_used_bytes,knowledge_truncated
 				FROM context_snapshot_assembly_metadata WHERE snapshot_id=?
 			`
@@ -277,18 +270,16 @@ func (r *Repository) getSnapshot(ctx context.Context, id string) (runmodel.Conte
 			&assembly.CandidateCount,
 			&assembly.SelectedCount,
 			&assembly.DurableBudgetBytes,
-			&assembly.RetrievalBudgetBytes,
 			&assembly.TotalBudgetBytes,
 			&assembly.Usage.AlwaysBytes,
 			&assembly.Usage.ExplicitBytes,
 			&assembly.Usage.RankedBytes,
 			&assembly.Usage.DurableBytes,
-			&assembly.Usage.RetrievalBytes,
 			&assembly.Usage.TotalBytes,
 			&warnings,
 		}
 		var truncated int
-		if value.SchemaVersion == runmodel.ContextSnapshotSchemaVersion {
+		if hasKnowledgeMetadata(value.SchemaVersion) {
 			destinations = []any{
 				&assembly.Version,
 				&value.Metadata.ContextOverrideReason,
@@ -301,13 +292,11 @@ func (r *Repository) getSnapshot(ctx context.Context, id string) (runmodel.Conte
 				&assembly.ItemBudgetReason,
 				&assembly.RequiredAlwaysItems,
 				&assembly.DurableBudgetBytes,
-				&assembly.RetrievalBudgetBytes,
 				&assembly.TotalBudgetBytes,
 				&assembly.Usage.AlwaysBytes,
 				&assembly.Usage.ExplicitBytes,
 				&assembly.Usage.RankedBytes,
 				&assembly.Usage.DurableBytes,
-				&assembly.Usage.RetrievalBytes,
 				&assembly.Usage.TotalBytes,
 				&warnings,
 				&value.Metadata.Knowledge.CandidateCount,
@@ -326,33 +315,6 @@ func (r *Repository) getSnapshot(ctx context.Context, id string) (runmodel.Conte
 		}
 		value.Metadata.Knowledge.Truncated = truncated != 0
 	}
-	retrievalRows, err := r.db.QueryContext(ctx, `SELECT item_id,contract_version,chunk_id,kind,path,language,symbol,line_start,line_end,content_hash,snippet,score,lexical_score,graph_score,matched_terms,provenance,reasons,visibility FROM context_snapshot_retrieval_items WHERE snapshot_id=? ORDER BY position`, id)
-	if err != nil {
-		return runmodel.ContextSnapshot{}, fmt.Errorf("list context snapshot retrieval items: %w", err)
-	}
-	defer retrievalRows.Close()
-	value.Retrieval = make([]runmodel.ContextSnapshotRetrievalItem, 0)
-	for retrievalRows.Next() {
-		var item runmodel.ContextSnapshotRetrievalItem
-		var matchedTerms, provenance, reasons string
-		if err := retrievalRows.Scan(&item.ItemID, &item.ContractVersion, &item.ChunkID, &item.Kind, &item.Path, &item.Language, &item.Symbol, &item.LineStart, &item.LineEnd, &item.ContentHash, &item.Snippet, &item.Score, &item.LexicalScore, &item.GraphScore, &matchedTerms, &provenance, &reasons, &item.Visibility); err != nil {
-			return runmodel.ContextSnapshot{}, fmt.Errorf("scan context snapshot retrieval item: %w", err)
-		}
-		if err := json.Unmarshal([]byte(matchedTerms), &item.MatchedTerms); err != nil {
-			return runmodel.ContextSnapshot{}, fmt.Errorf("decode retrieval matched terms: %w", err)
-		}
-		if err := json.Unmarshal([]byte(provenance), &item.Provenance); err != nil {
-			return runmodel.ContextSnapshot{}, fmt.Errorf("decode retrieval provenance: %w", err)
-		}
-		if err := json.Unmarshal([]byte(reasons), &item.Reasons); err != nil {
-			return runmodel.ContextSnapshot{}, fmt.Errorf("decode retrieval reasons: %w", err)
-		}
-		value.Retrieval = append(value.Retrieval, item)
-	}
-	if err := retrievalRows.Err(); err != nil {
-		return runmodel.ContextSnapshot{}, fmt.Errorf("iterate context snapshot retrieval items: %w", err)
-	}
-
 	return value, nil
 }
 

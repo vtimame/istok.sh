@@ -127,13 +127,6 @@ var tables = []table{
 		where:   "visibility = 'shared' AND snapshot_id IN (SELECT id FROM context_snapshots WHERE project_id IN ({projects}))",
 	},
 	{
-		name:    "context_snapshot_retrieval_metadata",
-		kind:    appendOnly,
-		key:     []string{"snapshot_id"},
-		parents: []parent{{"snapshot_id", "context_snapshots"}},
-		where:   "snapshot_id IN (SELECT id FROM context_snapshots WHERE project_id IN ({projects}))",
-	},
-	{
 		name:    "context_snapshot_assembly_metadata",
 		kind:    appendOnly,
 		key:     []string{"snapshot_id"},
@@ -181,5 +174,4 @@ var tables = []table{
 
 // Excluded data, for reference: project_roots (paths are per device),
 // project_task_counters (recomputed on import), artifacts (their files stay
-// on the device that ran the command), context_snapshot_retrieval_items (local
-// code snippets) and goose_db_version.
+// on the device that ran the command) and goose_db_version.

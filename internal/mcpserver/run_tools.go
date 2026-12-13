@@ -26,16 +26,14 @@ func addRunTools(server *mcp.Server, projects *project.Service, runs *runapp.Ser
 			return runErrorTool(err), runErrorResult(err), nil
 		}
 		value, err := runs.Claim(ctx, selector, run.ClaimInput{
-			ID:                      in.RunID,
-			SnapshotID:              in.SnapshotID,
-			ContextLimit:            in.ContextLimit,
-			ContextIDs:              append([]string{}, in.ContextIDs...),
-			AllContext:              in.AllContext,
-			ContextOverrideReason:   in.ContextOverrideReason,
-			BaseBranch:              in.BaseBranch,
-			BaseCommit:              in.BaseCommit,
-			WithoutRetrieval:        in.WithoutRetrieval,
-			RetrievalOverrideReason: in.RetrievalOverrideReason,
+			ID:                    in.RunID,
+			SnapshotID:            in.SnapshotID,
+			ContextLimit:          in.ContextLimit,
+			ContextIDs:            append([]string{}, in.ContextIDs...),
+			AllContext:            in.AllContext,
+			ContextOverrideReason: in.ContextOverrideReason,
+			BaseBranch:            in.BaseBranch,
+			BaseCommit:            in.BaseCommit,
 		}, actor.run())
 		if err != nil {
 			return runErrorTool(err), runErrorResult(err), nil

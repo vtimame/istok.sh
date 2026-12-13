@@ -24,7 +24,8 @@ type historyBody struct {
 }
 
 type claimEventBody struct {
-	RunID                 string `json:"run_id"`
+	RunID string `json:"run_id"`
+	// Claims of releases before code indexing was removed may skip it.
 	WithoutRetrieval      bool   `json:"without_retrieval"`
 	OverrideReason        string `json:"override_reason"`
 	ContextOverrideReason string `json:"context_override_reason"`

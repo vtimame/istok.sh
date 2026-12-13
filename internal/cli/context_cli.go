@@ -214,12 +214,10 @@ func runContext(ctx context.Context, command ContextCommand, commandName, cwd st
 			}
 
 			return kernel.runs.PreviewContext(ctx, task.Selector{ProjectID: current.ID, Number: command.Preview.Task}, runmodel.ClaimInput{
-				ContextLimit:            command.Preview.ContextLimit,
-				ContextIDs:              append([]string{}, command.Preview.ContextID...),
-				AllContext:              command.Preview.AllContext,
-				ContextOverrideReason:   command.Preview.ContextOverrideReason,
-				WithoutRetrieval:        command.Preview.WithoutRetrieval,
-				RetrievalOverrideReason: command.Preview.RetrievalOverrideReason,
+				ContextLimit:          command.Preview.ContextLimit,
+				ContextIDs:            append([]string{}, command.Preview.ContextID...),
+				AllContext:            command.Preview.AllContext,
+				ContextOverrideReason: command.Preview.ContextOverrideReason,
 			})
 		})
 	case commandName == "context doctor":

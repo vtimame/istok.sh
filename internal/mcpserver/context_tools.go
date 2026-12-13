@@ -141,12 +141,10 @@ func addContextPreviewTool(server *mcp.Server, projects *project.Service, runs *
 			return errorTool(err), contextPreviewErrorResult(err), nil
 		}
 		value, err := runs.PreviewContext(ctx, selector, run.ClaimInput{
-			ContextLimit:            in.ContextLimit,
-			ContextIDs:              append([]string{}, in.ContextIDs...),
-			AllContext:              in.AllContext,
-			ContextOverrideReason:   in.ContextOverrideReason,
-			WithoutRetrieval:        in.WithoutRetrieval,
-			RetrievalOverrideReason: in.RetrievalOverrideReason,
+			ContextLimit:          in.ContextLimit,
+			ContextIDs:            append([]string{}, in.ContextIDs...),
+			AllContext:            in.AllContext,
+			ContextOverrideReason: in.ContextOverrideReason,
 		})
 		if err != nil {
 			return errorTool(err), contextPreviewErrorResult(err), nil

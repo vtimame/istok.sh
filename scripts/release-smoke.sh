@@ -167,45 +167,16 @@ export TMPDIR="$workdir/tmp"
 export XDG_CACHE_HOME="$workdir/cache"
 export XDG_DATA_HOME="$workdir/data-home"
 export ISTOK_DATABASE="$workdir/data/istok.db"
-export ISTOK_INDEX_ROOT="$workdir/indexes"
-mkdir -p "$HOME" "$TMPDIR" "$XDG_CACHE_HOME" "$XDG_DATA_HOME" "$workdir/data" "$ISTOK_INDEX_ROOT" "$workdir/project"
-
-cat > "$workdir/project/smoke.go" <<'EOF'
-package smoke
-
-func ReleaseGoSymbol() string {
-	return "native-search-token"
-}
-EOF
-
-cat > "$workdir/project/smoke.ts" <<'EOF'
-export function releaseTypeScriptSymbol(): string {
-  return "native-ts-token";
-}
-EOF
+mkdir -p "$HOME" "$TMPDIR" "$XDG_CACHE_HOME" "$XDG_DATA_HOME" "$workdir/data" "$workdir/project"
 
 cd "$workdir/project"
 
 init_json=$("$binary" init --json)
-status_json=$("$binary" index status --json)
-search_json=$("$binary" search native-search-token --json)
-go_graph_json=$("$binary" graph symbol ReleaseGoSymbol --json)
-ts_graph_json=$("$binary" graph symbol releaseTypeScriptSymbol --json)
+created_json=$("$binary" task create --title "Release smoke task" --json)
+list_json=$("$binary" task list --json)
 
 require_match "$init_json" '"schema_version":"1"' 'init schema version'
-require_match "$status_json" '"schema_version":"1"' 'index status schema version'
-require_match "$status_json" '"state":"ready"' 'ready index state'
-require_match "$search_json" '"schema_version":"1"' 'search schema version'
-require_match "$search_json" '"contract_version":"istok.retrieval.v1"' 'retrieval contract version'
-require_match "$search_json" '"path":"smoke.go"' 'search result path'
-require_match "$search_json" '"symbol":"smoke.ReleaseGoSymbol"' 'search result symbol'
-require_match "$go_graph_json" '"schema_version":"1"' 'Go graph schema version'
-require_match "$go_graph_json" '"contract_version":"istok.graph.v1"' 'graph contract version'
-require_match "$go_graph_json" '"path":"smoke.go"' 'Go graph path'
-require_match "$go_graph_json" '"name":"ReleaseGoSymbol"' 'Go graph symbol'
-require_match "$ts_graph_json" '"schema_version":"1"' 'TypeScript graph schema version'
-require_match "$ts_graph_json" '"contract_version":"istok.graph.v1"' 'TypeScript graph contract version'
-require_match "$ts_graph_json" '"path":"smoke.ts"' 'TypeScript graph path'
-require_match "$ts_graph_json" '"name":"releaseTypeScriptSymbol"' 'TypeScript graph symbol'
+require_match "$created_json" '"title":"Release smoke task"' 'created task title'
+require_match "$list_json" '"title":"Release smoke task"' 'listed task title'
 
 printf 'release smoke passed\n'

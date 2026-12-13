@@ -15,8 +15,7 @@ import (
 const (
 	AssemblyVersion             = "istok.context-assembly.v1"
 	DefaultDurableBudgetBytes   = 16 * 1024
-	DefaultRetrievalBudgetBytes = 32 * 1024
-	DefaultTotalBudgetBytes     = 48 * 1024
+	DefaultTotalBudgetBytes     = DefaultDurableBudgetBytes
 	DefaultAlwaysWarningBytes   = 8 * 1024
 	DefaultMaxDurableItems      = 12
 	DefaultAbsoluteDurableItems = 64
@@ -78,29 +77,27 @@ type SelectedRecord struct {
 }
 
 type AssemblyUsage struct {
-	AlwaysBytes    int `json:"always_bytes"`
-	ExplicitBytes  int `json:"explicit_bytes"`
-	RankedBytes    int `json:"ranked_bytes"`
-	DurableBytes   int `json:"durable_bytes"`
-	RetrievalBytes int `json:"retrieval_bytes"`
-	TotalBytes     int `json:"total_bytes"`
+	AlwaysBytes   int `json:"always_bytes"`
+	ExplicitBytes int `json:"explicit_bytes"`
+	RankedBytes   int `json:"ranked_bytes"`
+	DurableBytes  int `json:"durable_bytes"`
+	TotalBytes    int `json:"total_bytes"`
 }
 
 type AssemblyMetadata struct {
-	Version              string        `json:"version"`
-	TaskQueryHash        string        `json:"task_query_hash"`
-	CandidateSetHash     string        `json:"candidate_set_hash"`
-	CandidateCount       int           `json:"candidate_count"`
-	SelectedCount        int           `json:"selected_count"`
-	DefaultBudgetItems   int           `json:"default_durable_budget_items,omitempty"`
-	DurableBudgetItems   int           `json:"durable_budget_items,omitempty"`
-	ItemBudgetReason     string        `json:"durable_item_budget_reason,omitempty"`
-	RequiredAlwaysItems  int           `json:"required_always_items,omitempty"`
-	DurableBudgetBytes   int           `json:"durable_budget_bytes"`
-	RetrievalBudgetBytes int           `json:"retrieval_budget_bytes"`
-	TotalBudgetBytes     int           `json:"total_budget_bytes"`
-	Usage                AssemblyUsage `json:"usage"`
-	Warnings             []string      `json:"warnings"`
+	Version             string        `json:"version"`
+	TaskQueryHash       string        `json:"task_query_hash"`
+	CandidateSetHash    string        `json:"candidate_set_hash"`
+	CandidateCount      int           `json:"candidate_count"`
+	SelectedCount       int           `json:"selected_count"`
+	DefaultBudgetItems  int           `json:"default_durable_budget_items,omitempty"`
+	DurableBudgetItems  int           `json:"durable_budget_items,omitempty"`
+	ItemBudgetReason    string        `json:"durable_item_budget_reason,omitempty"`
+	RequiredAlwaysItems int           `json:"required_always_items,omitempty"`
+	DurableBudgetBytes  int           `json:"durable_budget_bytes"`
+	TotalBudgetBytes    int           `json:"total_budget_bytes"`
+	Usage               AssemblyUsage `json:"usage"`
+	Warnings            []string      `json:"warnings"`
 }
 
 type Selection struct {
@@ -126,17 +123,17 @@ func (v AssemblyMetadata) Validate(allowDurableOverride bool) error {
 			return NewError(CodeInvalid, "context assembly required always item budget is invalid")
 		}
 	}
-	if v.DurableBudgetBytes <= 0 || v.RetrievalBudgetBytes <= 0 || v.TotalBudgetBytes <= 0 || v.Warnings == nil {
+	if v.DurableBudgetBytes <= 0 || v.TotalBudgetBytes <= 0 || v.Warnings == nil {
 		return NewError(CodeInvalid, "context assembly budget metadata is invalid")
 	}
 	usage := v.Usage
-	if usage.AlwaysBytes < 0 || usage.ExplicitBytes < 0 || usage.RankedBytes < 0 || usage.DurableBytes < 0 || usage.RetrievalBytes < 0 || usage.TotalBytes < 0 {
+	if usage.AlwaysBytes < 0 || usage.ExplicitBytes < 0 || usage.RankedBytes < 0 || usage.DurableBytes < 0 || usage.TotalBytes < 0 {
 		return NewError(CodeInvalid, "context assembly usage is invalid")
 	}
-	if usage.DurableBytes != usage.AlwaysBytes+usage.ExplicitBytes+usage.RankedBytes || usage.TotalBytes != usage.DurableBytes+usage.RetrievalBytes {
+	if usage.DurableBytes != usage.AlwaysBytes+usage.ExplicitBytes+usage.RankedBytes || usage.TotalBytes != usage.DurableBytes {
 		return NewError(CodeInvalid, "context assembly usage totals are inconsistent")
 	}
-	if usage.RetrievalBytes > v.RetrievalBudgetBytes || (!allowDurableOverride && usage.DurableBytes > v.DurableBudgetBytes) || usage.TotalBytes > v.TotalBudgetBytes {
+	if (!allowDurableOverride && usage.DurableBytes > v.DurableBudgetBytes) || usage.TotalBytes > v.TotalBudgetBytes {
 		return NewError(CodeConflict, "context assembly exceeds its recorded budget")
 	}
 	for _, warning := range v.Warnings {
@@ -168,15 +165,14 @@ func SelectForTask(records []ProjectContextRecord, query TaskContextQuery, optio
 	}
 
 	metadata := AssemblyMetadata{
-		Version:              AssemblyVersion,
-		TaskQueryHash:        queryHash,
-		CandidateSetHash:     candidateHash,
-		CandidateCount:       len(records),
-		DefaultBudgetItems:   DefaultMaxDurableItems,
-		DurableBudgetBytes:   options.MaxDurableBytes,
-		RetrievalBudgetBytes: DefaultRetrievalBudgetBytes,
-		TotalBudgetBytes:     DefaultTotalBudgetBytes,
-		Warnings:             []string{},
+		Version:            AssemblyVersion,
+		TaskQueryHash:      queryHash,
+		CandidateSetHash:   candidateHash,
+		CandidateCount:     len(records),
+		DefaultBudgetItems: DefaultMaxDurableItems,
+		DurableBudgetBytes: options.MaxDurableBytes,
+		TotalBudgetBytes:   DefaultTotalBudgetBytes,
+		Warnings:           []string{},
 	}
 
 	byID := make(map[string]ProjectContextRecord, len(records))
